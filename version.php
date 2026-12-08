@@ -28,4 +28,4 @@ $plugin->component = 'mod_photogallery';
 $plugin->version = 2026120800;
 $plugin->requires = 2026042000;
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v1.0.1';
+$plugin->release = 'v2.0.0';

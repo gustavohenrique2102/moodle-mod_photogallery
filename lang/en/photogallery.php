@@ -24,6 +24,10 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['allowsubmissions'] =
+    'Allow students to add photos';
+$string['allowsubmissions_help'] =
+    'When enabled, each student can add their own photos with a short text, for example to introduce themselves or to record an activity. Photos are not graded.';
 $string['animatedimagenotsupported'] =
     'The photograph "{$a}" is animated. Only static JPEG, PNG, and WebP images are supported.';
 $string['backtogallery'] =
@@ -70,6 +74,8 @@ $string['importzip_help'] =
     'Compress static JPEG, PNG, or WebP photographs as a ZIP file and upload it. Compatible images will be validated and added automatically; the ZIP file will not be stored.';
 $string['invalidimage'] =
     'The file "{$a}" is not a valid static JPEG, PNG, or WebP photograph.';
+$string['invalidmaxpersubmitter'] =
+    'Choose between 1 and 3 photos per student.';
 $string['invalidtargetposition'] =
     'Enter a position between {$a->minimum} and {$a->maximum}.';
 $string['invalidzip'] =
@@ -84,6 +90,10 @@ $string['managephotosnotice'] =
     'Photographs removed from this file manager will be deleted from the gallery after you save the changes.';
 $string['managephotostitle'] =
     'Manage photos: {$a}';
+$string['maxpersubmitter'] =
+    'Photos per student';
+$string['maxpersubmitter_help'] =
+    'The maximum number of photos each student can have in the gallery, including those waiting for approval. This limit is separate from the limit for the teacher\'s photos.';
 $string['mediaconflict'] =
     'The photograph was replaced while it was being processed. No changes were made.';
 $string['medialockfailed'] =
@@ -132,6 +142,10 @@ $string['photocaption_help'] =
     'Visible text that identifies or provides context for the photograph. The caption may be displayed below the image or in the enlarged viewer.';
 $string['photogallery:addinstance'] = 'Add a new photo gallery';
 $string['photogallery:manage'] = 'Manage the gallery photos';
+$string['photogallery:moderate'] =
+    'Approve and delete photos added by students';
+$string['photogallery:submit'] =
+    'Add own photos to a shared gallery';
 $string['photogallery:view'] = 'View the photo gallery';
 $string['photogalleryname'] = 'Gallery name';
 $string['photogalleryname_help'] =
@@ -158,10 +172,16 @@ $string['privacy:metadata'] =
 $string['remainingphotos'] = '+{$a}';
 $string['remainingphotosaccessible'] =
     '{$a} more photographs are available in this viewer.';
+$string['requireapproval'] =
+    'Require teacher approval';
+$string['requireapproval_help'] =
+    'When enabled, student photos are only shown to the class after a teacher approves them. If a student changes the text or replaces an approved photo, it is hidden again until it is approved.';
 $string['savemetadata'] =
     'Save captions and accessibility';
 $string['savephotos'] =
     'Save photo changes';
+$string['submissionssettings'] =
+    'Student contributions';
 $string['targetposition'] =
     'New position';
 $string['targetposition_help'] =

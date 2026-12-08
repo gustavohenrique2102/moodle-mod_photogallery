@@ -31,8 +31,8 @@
 function photogallery_supports(string $feature): bool|int|string|null {
     return match ($feature) {
         FEATURE_MOD_ARCHETYPE => MOD_ARCHETYPE_RESOURCE,
-        FEATURE_GROUPS => false,
-        FEATURE_GROUPINGS => false,
+        FEATURE_GROUPS => true,
+        FEATURE_GROUPINGS => true,
         FEATURE_MOD_INTRO => true,
         FEATURE_SHOW_DESCRIPTION => true,
         FEATURE_COMPLETION_TRACKS_VIEWS => true,
@@ -1090,7 +1090,7 @@ function photogallery_get_coursemodule_info($cm) {
     $photogallery = $DB->get_record(
         'photogallery',
         ['id' => $cm->instance],
-        'id, course, name, intro, introformat, previewcount'
+        'id, course, name, intro, introformat, previewcount, allowsubmissions, maxpersubmitter, requireapproval'
     );
 
     if (!$photogallery) {
@@ -1108,6 +1108,9 @@ function photogallery_get_coursemodule_info($cm) {
         'intro' => (string) $photogallery->intro,
         'introformat' => (int) $photogallery->introformat,
         'previewcount' => (int) $photogallery->previewcount,
+        'allowsubmissions' => (int) $photogallery->allowsubmissions,
+        'maxpersubmitter' => (int) $photogallery->maxpersubmitter,
+        'requireapproval' => (int) $photogallery->requireapproval,
     ];
 
     return $cminfo;

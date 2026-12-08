@@ -274,5 +274,44 @@ function xmldb_photogallery_upgrade(
         );
     }
 
+    if ($oldversion < 2026120800) {
+        // Settings for student contributions.
+        $table = new xmldb_table('photogallery');
+        $fields = [
+            new xmldb_field('allowsubmissions', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'previewcount'),
+            new xmldb_field('maxpersubmitter', XMLDB_TYPE_INTEGER, '2', null, XMLDB_NOTNULL, null, '1', 'allowsubmissions'),
+            new xmldb_field('requireapproval', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'maxpersubmitter'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        // Photos contributed by students.
+        $table = new xmldb_table('photogallery_submission');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('photogalleryid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('groupid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('caption', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('alttext', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
+        $table->add_field('status', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('approvedonce', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('photogalleryid', XMLDB_KEY_FOREIGN, ['photogalleryid'], 'photogallery', ['id']);
+        $table->add_key('userid', XMLDB_KEY_FOREIGN, ['userid'], 'user', ['id']);
+        $table->add_index('galleryuser_ix', XMLDB_INDEX_NOTUNIQUE, ['photogalleryid', 'userid']);
+        $table->add_index('gallerystatus_ix', XMLDB_INDEX_NOTUNIQUE, ['photogalleryid', 'status']);
+
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        upgrade_mod_savepoint(true, 2026120800, 'photogallery');
+    }
+
     return true;
 }

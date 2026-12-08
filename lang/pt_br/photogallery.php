@@ -24,6 +24,10 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['allowsubmissions'] =
+    'Permitir que os alunos enviem fotos';
+$string['allowsubmissions_help'] =
+    'Quando ativado, cada aluno pode enviar as próprias fotos com um texto curto, por exemplo para se apresentar ou para registrar uma atividade. As fotos não recebem nota.';
 $string['animatedimagenotsupported'] =
     'A fotografia "{$a}" é animada. Apenas imagens estáticas JPEG, PNG e WebP são permitidas.';
 $string['backtogallery'] =
@@ -69,6 +73,8 @@ $string['importzip_help'] =
     'Compacte fotografias estáticas JPEG, PNG ou WebP em um arquivo ZIP. As imagens compatíveis serão validadas e adicionadas automaticamente; o ZIP não será armazenado.';
 $string['invalidimage'] =
     'O arquivo "{$a}" não é uma fotografia estática JPEG, PNG ou WebP válida.';
+$string['invalidmaxpersubmitter'] =
+    'Escolha entre 1 e 3 fotos por aluno.';
 $string['invalidtargetposition'] =
     'Informe uma posição entre {$a->minimum} e {$a->maximum}.';
 $string['invalidzip'] =
@@ -83,6 +89,10 @@ $string['managephotosnotice'] =
     'As fotografias removidas deste gerenciador serão excluídas da galeria depois que você salvar as alterações.';
 $string['managephotostitle'] =
     'Gerenciar fotos: {$a}';
+$string['maxpersubmitter'] =
+    'Fotos por aluno';
+$string['maxpersubmitter_help'] =
+    'Número máximo de fotos que cada aluno pode ter na galeria, contando as que aguardam aprovação. Esse limite é separado do limite das fotos do professor.';
 $string['mediaconflict'] =
     'A fotografia foi substituída enquanto estava sendo processada. Nenhuma alteração foi feita.';
 $string['medialockfailed'] =
@@ -131,6 +141,10 @@ $string['photocaption_help'] =
     'Texto visível que identifica ou contextualiza a fotografia. A legenda poderá ser exibida abaixo da imagem ou no visualizador ampliado.';
 $string['photogallery:addinstance'] = 'Adicionar uma nova galeria de fotos';
 $string['photogallery:manage'] = 'Administrar as fotografias da galeria';
+$string['photogallery:moderate'] =
+    'Aprovar e apagar fotos enviadas pelos alunos';
+$string['photogallery:submit'] =
+    'Enviar as próprias fotos para uma galeria compartilhada';
 $string['photogallery:view'] = 'Visualizar a galeria de fotos';
 $string['photogalleryname'] = 'Nome da galeria';
 $string['photogalleryname_help'] =
@@ -157,10 +171,16 @@ $string['privacy:metadata'] =
 $string['remainingphotos'] = '+{$a}';
 $string['remainingphotosaccessible'] =
     'Mais {$a} fotografias estão disponíveis neste visualizador.';
+$string['requireapproval'] =
+    'Exigir aprovação do professor';
+$string['requireapproval_help'] =
+    'Quando ativado, as fotos dos alunos só aparecem para a turma depois que um professor aprova. Se o aluno alterar o texto ou trocar uma foto já aprovada, ela volta a ficar oculta até nova aprovação.';
 $string['savemetadata'] =
     'Salvar legendas e acessibilidade';
 $string['savephotos'] =
     'Salvar alterações nas fotos';
+$string['submissionssettings'] =
+    'Contribuições dos alunos';
 $string['targetposition'] =
     'Nova posição';
 $string['targetposition_help'] =

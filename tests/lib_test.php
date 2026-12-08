@@ -479,6 +479,32 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Student contribution settings are stored, cached and groups are supported.
+     */
+    public function test_submission_settings_are_saved(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $gallery = $this->getDataGenerator()->create_module('photogallery', [
+            'course' => $course->id,
+            'allowsubmissions' => 1,
+            'maxpersubmitter' => 3,
+            'requireapproval' => 1,
+        ]);
+
+        $record = $DB->get_record('photogallery', ['id' => $gallery->id], '*', MUST_EXIST);
+        $this->assertSame(1, (int) $record->allowsubmissions);
+        $this->assertSame(3, (int) $record->maxpersubmitter);
+        $this->assertSame(1, (int) $record->requireapproval);
+
+        $cm = get_fast_modinfo($course)->get_cm($gallery->cmid);
+        $this->assertSame(3, (int) $cm->customdata->maxpersubmitter);
+        $this->assertTrue(photogallery_supports(FEATURE_GROUPS));
+        $this->assertTrue(photogallery_supports(FEATURE_GROUPINGS));
+    }
+
+    /**
      * Tests read-only integration with Moodle's file browser.
      */
     public function test_file_browser_exposes_source_areas_read_only(): void {

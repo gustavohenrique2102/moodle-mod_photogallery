@@ -51,6 +51,38 @@ final class mod_form_test extends \advanced_testcase {
     }
 
     /**
+     * Only one to three photos per student can be configured.
+     *
+     * @param int $value Submitted limit.
+     * @param bool $valid Whether the value is accepted.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('maxpersubmitter_provider')]
+    public function test_maxpersubmitter_validation(int $value, bool $valid): void {
+        [$form] = $this->create_form();
+        $data = $this->base_data();
+        $data['allowsubmissions'] = 1;
+        $data['maxpersubmitter'] = $value;
+
+        $errors = $form->validation($data, []);
+
+        $this->assertSame(!$valid, array_key_exists('maxpersubmitter', $errors));
+    }
+
+    /**
+     * Values for the per-student limit validation.
+     *
+     * @return array
+     */
+    public static function maxpersubmitter_provider(): array {
+        return [
+            'zero' => [0, false],
+            'one' => [1, true],
+            'three' => [3, true],
+            'four' => [4, false],
+        ];
+    }
+
+    /**
      * Invalid direct images and ZIP archives are attached to their fields.
      */
     public function test_validation_maps_invalid_media_to_form_fields(): void {

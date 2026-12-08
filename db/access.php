@@ -78,4 +78,30 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+    /*
+     * Permite que o aluno envie, edite e apague as próprias fotos
+     * quando a galeria aceita contribuições.
+     */
+    'mod/photogallery:submit' => [
+        'riskbitmask' => RISK_SPAM,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'student' => CAP_ALLOW,
+        ],
+    ],
+
+    /*
+     * Permite aprovar e apagar fotos enviadas pelos alunos.
+     */
+    'mod/photogallery:moderate' => [
+        'riskbitmask' => RISK_SPAM,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
 ];

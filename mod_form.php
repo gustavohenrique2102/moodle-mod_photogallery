@@ -183,6 +183,38 @@ class mod_photogallery_mod_form extends moodleform_mod {
 
         $mform->setExpanded('gallerysettings');
 
+        // Contribuições dos alunos.
+        $mform->addElement(
+            'header',
+            'submissionssettings',
+            get_string('submissionssettings', 'mod_photogallery')
+        );
+
+        $mform->addElement(
+            'advcheckbox',
+            'allowsubmissions',
+            get_string('allowsubmissions', 'mod_photogallery')
+        );
+        $mform->addHelpButton('allowsubmissions', 'allowsubmissions', 'mod_photogallery');
+
+        $mform->addElement(
+            'select',
+            'maxpersubmitter',
+            get_string('maxpersubmitter', 'mod_photogallery'),
+            [1 => 1, 2 => 2, 3 => 3]
+        );
+        $mform->setDefault('maxpersubmitter', 1);
+        $mform->addHelpButton('maxpersubmitter', 'maxpersubmitter', 'mod_photogallery');
+        $mform->hideIf('maxpersubmitter', 'allowsubmissions', 'notchecked');
+
+        $mform->addElement(
+            'advcheckbox',
+            'requireapproval',
+            get_string('requireapproval', 'mod_photogallery')
+        );
+        $mform->addHelpButton('requireapproval', 'requireapproval', 'mod_photogallery');
+        $mform->hideIf('requireapproval', 'allowsubmissions', 'notchecked');
+
         // Configurações padrão de uma atividade Moodle.
         $this->standard_coursemodule_elements();
 
@@ -199,6 +231,10 @@ class mod_photogallery_mod_form extends moodleform_mod {
      */
     public function validation($data, $files): array {
         $errors = parent::validation($data, $files);
+
+        if (!in_array((int) ($data['maxpersubmitter'] ?? 1), [1, 2, 3], true)) {
+            $errors['maxpersubmitter'] = get_string('invalidmaxpersubmitter', 'mod_photogallery');
+        }
 
         $name = trim((string) ($data['name'] ?? ''));
         if ($name === '') {

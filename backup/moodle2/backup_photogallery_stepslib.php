@@ -44,6 +44,9 @@ class backup_photogallery_activity_structure_step extends backup_activity_struct
                 'intro',
                 'introformat',
                 'previewcount',
+                'allowsubmissions',
+                'maxpersubmitter',
+                'requireapproval',
                 'timecreated',
                 'timemodified',
             ]
