@@ -251,7 +251,7 @@ final class thumbnail_manager {
         self::require_valid_mode($mode);
 
         if (
-            $source->get_contextid() !== $context->id
+            (int) $source->get_contextid() !== (int) $context->id
             || $source->get_component() !== 'mod_photogallery'
             || !in_array($source->get_filearea(), ['images', 'cover'], true)
             || $source->is_directory()
