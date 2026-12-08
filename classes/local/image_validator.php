@@ -289,7 +289,7 @@ final class image_validator {
         $lockfactory = lock_config::get_lock_factory('mod_photogallery_image_sanitise');
         $lock = $lockfactory->get_lock($USER->id . ':' . $draftitemid, 10);
         if (!$lock) {
-            throw new moodle_exception('invalidzip', 'mod_photogallery');
+            throw new moodle_exception('medialockfailed', 'mod_photogallery');
         }
 
         $temporarydirectory = null;
@@ -433,6 +433,12 @@ final class image_validator {
         }
 
         try {
+            if ($info['mimetype'] !== 'image/jpeg') {
+                // Keep transparency when PNG and WebP images are re-encoded.
+                imagealphablending($image, false);
+                imagesavealpha($image, true);
+            }
+
             if ($info['mimetype'] === 'image/jpeg') {
                 $orientation = self::read_jpeg_orientation($sourcepath);
                 $image = self::apply_orientation($image, $orientation);
@@ -936,17 +942,18 @@ final class image_validator {
      * @return \GdImage Oriented image.
      */
     private static function apply_orientation(\GdImage $image, int $orientation): \GdImage {
-        if (in_array($orientation, [2, 4, 5, 7], true)) {
-            $flipmode = in_array($orientation, [2, 5], true)
-                ? IMG_FLIP_HORIZONTAL
-                : IMG_FLIP_VERTICAL;
-            imageflip($image, $flipmode);
+        // Orientations 2, 4, 5 and 7 are mirrored. GD rotates counter-clockwise,
+        // so -90 is a clockwise quarter turn.
+        if (in_array($orientation, [2, 5, 7], true)) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        } else if ($orientation === 4) {
+            imageflip($image, IMG_FLIP_VERTICAL);
         }
 
         $angle = match ($orientation) {
-            3, 4 => 180,
-            5, 6 => -90,
-            7, 8 => 90,
+            3 => 180,
+            6, 7 => -90,
+            5, 8 => 90,
             default => 0,
         };
 

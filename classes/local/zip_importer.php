@@ -224,7 +224,7 @@ final class zip_importer {
                     10
                 );
                 if (!$lock) {
-                    throw new moodle_exception('invalidzip', 'mod_photogallery');
+                    throw new moodle_exception('medialockfailed', 'mod_photogallery');
                 }
 
                 try {
@@ -332,7 +332,7 @@ final class zip_importer {
                 );
                 $lock = $lockfactory->get_lock((string) $context->id, 10);
                 if (!$lock) {
-                    throw new moodle_exception('invalidzip', 'mod_photogallery');
+                    throw new moodle_exception('medialockfailed', 'mod_photogallery');
                 }
 
                 try {
@@ -849,6 +849,10 @@ final class zip_importer {
                     throw new moodle_exception('invalidzip', 'mod_photogallery');
                 }
 
+                if (self::is_system_metadata_entry((string) $stat['name'])) {
+                    continue;
+                }
+
                 $pathname = self::normalise_and_validate_path((string) $stat['name']);
                 $collisionkey = \core_text::strtolower(rtrim($pathname, '/'));
                 if ($collisionkey === '' || isset($normalisedpaths[$collisionkey])) {
@@ -1003,12 +1007,21 @@ final class zip_importer {
             }
         }
 
-        $normalised = ltrim(clean_param($trimmedpath, PARAM_PATH), '/');
-        if (function_exists('normalizer_normalize')) {
-            $normalised = normalizer_normalize($normalised, \Normalizer::FORM_C);
+        // Reject names that Moodle's path cleaning would alter, then convert to
+        // NFC. macOS archives often store accented names decomposed (NFD), which
+        // is valid and must not be treated as an unsafe path.
+        $cleaned = ltrim(clean_param($trimmedpath, PARAM_PATH), '/');
+        $normalised = $cleaned;
+        if ($cleaned === $trimmedpath && function_exists('normalizer_normalize')) {
+            $normalised = normalizer_normalize($cleaned, \Normalizer::FORM_C);
         }
 
-        if (!is_string($normalised) || $normalised === '' || $normalised !== $trimmedpath) {
+        if (
+            !is_string($normalised)
+            || $normalised === ''
+            || $cleaned !== $trimmedpath
+            || ltrim(clean_param($normalised, PARAM_PATH), '/') !== $normalised
+        ) {
             throw new moodle_exception(
                 'zipinvalidpath',
                 'mod_photogallery',
@@ -1018,6 +1031,24 @@ final class zip_importer {
         }
 
         return $normalised . ($isdirectory ? '/' : '');
+    }
+
+    /**
+     * Returns whether an entry is operating-system metadata rather than a photograph.
+     *
+     * macOS Finder adds AppleDouble files such as "__MACOSX/._photo.jpg". They
+     * carry image extensions but are not images, so they must be skipped instead
+     * of making the whole archive fail validation.
+     *
+     * @param string $pathname Raw pathname from ZipArchive.
+     * @return bool
+     */
+    private static function is_system_metadata_entry(string $pathname): bool {
+        $pathname = str_replace('\\', '/', $pathname);
+        $segments = explode('/', rtrim($pathname, '/'));
+
+        return $segments[0] === '__MACOSX'
+            || str_starts_with((string) end($segments), '._');
     }
 
     /**

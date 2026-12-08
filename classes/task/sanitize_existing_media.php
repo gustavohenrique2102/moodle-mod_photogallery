@@ -28,9 +28,10 @@ use core\context\module as context_module;
 use core\task\adhoc_task;
 use core\task\manager;
 use mod_photogallery\local\image_validator;
+use mod_photogallery\local\media_lock;
+use mod_photogallery\local\metadata_manager;
 use mod_photogallery\local\thumbnail_manager;
 use moodle_exception;
-use stored_file;
 
 /**
  * Re-encodes legacy originals in bounded batches and rebuilds previews.
@@ -109,50 +110,61 @@ final class sanitize_existing_media extends adhoc_task {
                 continue;
             }
 
-            $changed = false;
-            foreach (['images', 'cover'] as $filearea) {
-                $files = $filestorage->get_area_files(
-                    $context->id,
-                    'mod_photogallery',
-                    $filearea,
-                    0,
-                    'id ASC',
-                    false
-                );
+            // Serialise with activity edits so a teacher save cannot race the rewrite.
+            $lock = media_lock::acquire((int) $cm->id);
 
-                foreach ($files as $file) {
-                    try {
-                        $mapping = image_validator::sanitize_stored_file($file);
-                        if ($mapping !== null) {
+            try {
+                $changed = false;
+                foreach (['images', 'cover'] as $filearea) {
+                    $files = $filestorage->get_area_files(
+                        $context->id,
+                        'mod_photogallery',
+                        $filearea,
+                        0,
+                        'id ASC',
+                        false
+                    );
+
+                    foreach ($files as $file) {
+                        try {
+                            // The sanitiser rewrites a freshly loaded copy of the file, so
+                            // $file is stale afterwards. Use the returned mapping, which
+                            // carries both the old and new content hashes.
+                            $mapping = image_validator::sanitize_stored_file($file);
+                            if ($mapping === null) {
+                                continue;
+                            }
+
                             $changed = true;
-                        }
-
-                        if ($filearea === 'images' && image_validator::is_sanitised($file)) {
-                            self::adopt_sanitised_content(
+                            metadata_manager::adopt_sanitized_content(
                                 (int) $gallery->id,
-                                $file
+                                $context,
+                                $filearea,
+                                [$mapping]
+                            );
+                        } catch (moodle_exception $exception) {
+                            mtrace(
+                                'Photo gallery legacy media kept unchanged: gallery '
+                                . $gallery->id . ', file ' . $file->get_id()
+                                . ' (' . $exception->getMessage() . ')'
                             );
                         }
-                    } catch (moodle_exception $exception) {
-                        mtrace(
-                            'Photo gallery legacy media kept unchanged: gallery '
-                            . $gallery->id . ', file ' . $file->get_id()
-                            . ' (' . $exception->getMessage() . ')'
-                        );
                     }
                 }
-            }
 
-            if ($changed) {
-                thumbnail_manager::cleanup_generated_previews($context);
-                thumbnail_manager::generate_missing_previews(
-                    photogallery_get_display_images(
+                if ($changed) {
+                    thumbnail_manager::cleanup_generated_previews($context);
+                    thumbnail_manager::generate_missing_previews(
+                        photogallery_get_display_images(
+                            $context,
+                            (int) $gallery->id
+                        ),
                         $context,
-                        (int) $gallery->id
-                    ),
-                    $context,
-                    (int) $gallery->previewcount
-                );
+                        (int) $gallery->previewcount
+                    );
+                }
+            } finally {
+                $lock->release();
             }
         }
 
@@ -189,36 +201,5 @@ final class sanitize_existing_media extends adhoc_task {
         $task->set_component('mod_photogallery');
         $task->set_custom_data((object) ['galleryid' => $galleryid]);
         manager::queue_adhoc_task($task, true);
-    }
-
-    /**
-     * Updates only the content identity of metadata for an intentional rewrite.
-     *
-     * @param int $galleryid Gallery instance ID.
-     * @param stored_file $file Sanitised image.
-     * @return void
-     */
-    private static function adopt_sanitised_content(
-        int $galleryid,
-        stored_file $file
-    ): void {
-        global $DB;
-
-        $record = $DB->get_record(
-            'photogallery_image',
-            [
-                'photogalleryid' => $galleryid,
-                'pathnamehash' => $file->get_pathnamehash(),
-            ],
-            'id, contenthash',
-            IGNORE_MISSING
-        );
-        if (!$record || hash_equals((string) $record->contenthash, $file->get_contenthash())) {
-            return;
-        }
-
-        $record->contenthash = $file->get_contenthash();
-        $record->timemodified = time();
-        $DB->update_record('photogallery_image', $record);
     }
 }

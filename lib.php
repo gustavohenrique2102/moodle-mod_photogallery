@@ -219,26 +219,10 @@ function photogallery_prepare_image_drafts(
     $imageoptions = photogallery_get_filemanager_options($course);
     $coveroptions = photogallery_get_cover_filemanager_options($course);
 
-    $initialimagestats =
-        \mod_photogallery\local\image_validator::get_draft_stats(
-            $imagesdraftitemid,
-            $imageoptions
-        );
-    $initialcoverstats =
-        \mod_photogallery\local\image_validator::get_draft_stats(
-            $coverdraftitemid,
-            $coveroptions
-        );
-
     if ($zipdraftitemid > 0) {
-        \mod_photogallery\local\zip_importer::validate(
-            $zipdraftitemid,
-            $course,
-            $initialimagestats['count'] + $initialcoverstats['count'],
-            $initialimagestats['bytes'] + $initialcoverstats['bytes'],
-            $initialimagestats['pixels'] + $initialcoverstats['pixels']
-        );
-
+        // The form has already validated the archive. import_to_draft() validates
+        // it again while extracting, and the combined limits (cover included) are
+        // re-checked below after sanitisation, so no extra extraction pass is needed.
         if ($imagesdraftitemid <= 0) {
             $imagesdraftitemid = file_get_unused_draft_itemid();
         }
@@ -734,10 +718,6 @@ function photogallery_delete_instance_locked(
             $cm->id,
             MUST_EXIST
         );
-
-    if ($context === false) {
-        return false;
-    }
 
     \core_completion\api::update_completion_date_event(
         $cm->id,

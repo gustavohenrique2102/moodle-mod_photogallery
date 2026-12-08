@@ -93,14 +93,7 @@ class gallery implements renderable, templatable {
     public function export_for_template(renderer_base $output) {
         $data = new stdClass();
 
-        $formattedname = strip_tags(format_string(
-            $this->galleryname,
-            true,
-            [
-                'context' => $this->context,
-                'escape' => false,
-            ]
-        ));
+        $formattedname = text_formatter::plain($this->galleryname, $this->context);
 
         $data->hasimages = !empty($this->files);
         $data->images = [];
@@ -158,19 +151,9 @@ class gallery implements renderable, templatable {
 
             $record = $this->metadata[$file->get_pathnamehash()] ?? null;
 
-            $caption = trim(
-                (string) ($record->caption ?? '')
-            );
-            if ($caption !== '') {
-                $caption = format_string($caption, true, ['context' => $this->context]);
-            }
+            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
 
-            $alttext = trim(
-                (string) ($record->alttext ?? '')
-            );
-            if ($alttext !== '') {
-                $alttext = format_string($alttext, true, ['context' => $this->context]);
-            }
+            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
 
             $fallbackalt = get_string(
                 'imagealt',

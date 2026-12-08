@@ -283,8 +283,9 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
         /*
          * Backups may contain legacy media that does not satisfy the current
          * validation rules. Keep the restored files and metadata intact, then
-         * sanitise supported media asynchronously before it can be displayed.
-         * The sanitisation task queues previews only after a successful rewrite.
+         * sanitise supported media asynchronously. Until the task runs, the
+         * originals are served as restored (embedded metadata included). The
+         * sanitisation task queues previews only after a successful rewrite.
          */
         \mod_photogallery\task\sanitize_existing_media::queue_gallery(
             $this->newphotogalleryid

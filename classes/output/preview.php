@@ -133,14 +133,7 @@ class preview implements renderable, templatable {
     public function export_for_template(renderer_base $output) {
         $data = new stdClass();
 
-        $formattedname = strip_tags(format_string(
-            $this->galleryname,
-            true,
-            [
-                'context' => $this->context,
-                'escape' => false,
-            ]
-        ));
+        $formattedname = text_formatter::plain($this->galleryname, $this->context);
 
         $visiblecount = count($this->files);
         $remainingcount = max(
@@ -221,19 +214,9 @@ class preview implements renderable, templatable {
 
             $record = $this->metadata[$file->get_pathnamehash()] ?? null;
 
-            $caption = trim(
-                (string) ($record->caption ?? '')
-            );
-            if ($caption !== '') {
-                $caption = format_string($caption, true, ['context' => $this->context]);
-            }
+            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
 
-            $alttext = trim(
-                (string) ($record->alttext ?? '')
-            );
-            if ($alttext !== '') {
-                $alttext = format_string($alttext, true, ['context' => $this->context]);
-            }
+            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
 
             $fallbackalt = get_string(
                 'imagealt',
@@ -247,7 +230,7 @@ class preview implements renderable, templatable {
                 'url' => $originalurl->out(false),
                 'thumbnailurl' => $thumbnailurl->out(false),
                 'filename' => $file->get_filename(),
-                'alt' => $alttext ?: $fallbackalt,
+                'alt' => $alttext !== '' ? $alttext : $fallbackalt,
                 'caption' => $caption,
                 'hascaption' => $caption !== '',
                 'positionclass' => 'position-' . $number,
@@ -286,14 +269,8 @@ class preview implements renderable, templatable {
             $originalurl->param('oid', $file->get_timemodified());
 
             $record = $this->metadata[$file->get_pathnamehash()] ?? null;
-            $caption = trim((string) ($record->caption ?? ''));
-            if ($caption !== '') {
-                $caption = format_string($caption, true, ['context' => $this->context]);
-            }
-            $alttext = trim((string) ($record->alttext ?? ''));
-            if ($alttext !== '') {
-                $alttext = format_string($alttext, true, ['context' => $this->context]);
-            }
+            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
+            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
             $fallbackalt = get_string(
                 'imagealt',
                 'mod_photogallery',
@@ -306,7 +283,7 @@ class preview implements renderable, templatable {
             $data->hiddenimages[] = (object) [
                 'url' => $originalurl->out(false),
                 'filename' => $file->get_filename(),
-                'alt' => $alttext ?: $fallbackalt,
+                'alt' => $alttext !== '' ? $alttext : $fallbackalt,
                 'caption' => $caption,
             ];
         }
