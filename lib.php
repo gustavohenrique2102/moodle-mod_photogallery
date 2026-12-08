@@ -904,6 +904,8 @@ function photogallery_pluginfile(
         'images',
         'cover',
         'thumbs',
+        \mod_photogallery\local\submission_manager::FILEAREA,
+        \mod_photogallery\local\submission_manager::THUMBS_FILEAREA,
     ];
 
     if (
@@ -931,7 +933,21 @@ function photogallery_pluginfile(
      */
     $itemid = (int) array_shift($args);
 
-    if ($itemid !== 0) {
+    $issubmissionarea = in_array(
+        $filearea,
+        [
+            \mod_photogallery\local\submission_manager::FILEAREA,
+            \mod_photogallery\local\submission_manager::THUMBS_FILEAREA,
+        ],
+        true
+    );
+
+    // Student photos use their submission ID; teacher areas use item 0.
+    if ($issubmissionarea) {
+        if (!photogallery_can_serve_submission_file($course, $cm, $itemid)) {
+            return false;
+        }
+    } else if ($itemid !== 0) {
         return false;
     }
 
@@ -960,6 +976,16 @@ function photogallery_pluginfile(
         return false;
     }
 
+    if (
+        $filearea === \mod_photogallery\local\submission_manager::THUMBS_FILEAREA
+        && (
+            !in_array($filepath, ['/grid/', '/mosaic/'], true)
+            || $filename !== 'preview'
+        )
+    ) {
+        return false;
+    }
+
     // Custom thumbnails are stored in the thumbs file area.
     // Core preview generation is not used by this plugin.
     unset($options['preview']);
@@ -970,7 +996,7 @@ function photogallery_pluginfile(
         $context->id,
         'mod_photogallery',
         $filearea,
-        0,
+        $itemid,
         $filepath,
         $filename
     );
@@ -981,7 +1007,7 @@ function photogallery_pluginfile(
 
     // Legacy active or unsupported formats remain stored but are never served.
     if (
-        in_array($filearea, ['images', 'cover'], true)
+        in_array($filearea, ['images', 'cover', \mod_photogallery\local\submission_manager::FILEAREA], true)
         && !in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true)
     ) {
         return false;
@@ -1006,6 +1032,46 @@ function photogallery_pluginfile(
         0,
         $forcedownload,
         $options
+    );
+}
+
+/**
+ * Whether the current user may download a file of one student photo.
+ *
+ * @param stdClass $course Course record.
+ * @param stdClass $cm Course module record.
+ * @param int $submissionid Submission ID taken from the file URL.
+ * @return bool
+ */
+function photogallery_can_serve_submission_file(
+    stdClass $course,
+    stdClass $cm,
+    int $submissionid
+): bool {
+    global $DB, $USER;
+
+    if ($submissionid <= 0) {
+        return false;
+    }
+
+    $submission = $DB->get_record(
+        'photogallery_submission',
+        [
+            'id' => $submissionid,
+            'photogalleryid' => $cm->instance,
+        ]
+    );
+
+    if (!$submission) {
+        return false;
+    }
+
+    $cminfo = get_fast_modinfo($course)->get_cm($cm->id);
+
+    return \mod_photogallery\local\submission_manager::can_view(
+        $submission,
+        $cminfo,
+        (int) $USER->id
     );
 }
 
