@@ -36,6 +36,9 @@ use stored_file;
  * @covers \mod_photogallery\local\metadata_manager
  * @covers \mod_photogallery\event\image_metadata_updated
  */
+#[\PHPUnit\Framework\Attributes\Group('mod_photogallery')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_photogallery\local\metadata_manager::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_photogallery\event\image_metadata_updated::class)]
 final class metadata_manager_test extends \advanced_testcase {
     /**
      * Saving emits an auditable event and rejects a stale form revision.

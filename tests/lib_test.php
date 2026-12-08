@@ -632,7 +632,8 @@ final class lib_test extends \advanced_testcase {
             ]
         );
         $context = \core\context\module::instance($gallery->cmid);
-        $image = reset(photogallery_get_images($context));
+        $images = photogallery_get_images($context);
+        $image = reset($images);
 
         $this->assertInstanceOf(\stored_file::class, $image);
         $this->assertCount(

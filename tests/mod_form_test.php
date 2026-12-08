@@ -30,6 +30,8 @@ namespace mod_photogallery;
  *
  * @covers \mod_photogallery_mod_form
  */
+#[\PHPUnit\Framework\Attributes\Group('mod_photogallery')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_photogallery_mod_form::class)]
 final class mod_form_test extends \advanced_testcase {
     /**
      * Long names are rejected while automatic view completion is accepted.
