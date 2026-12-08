@@ -173,7 +173,7 @@ final class regression_test extends \advanced_testcase {
      * Formatted values are escaped exactly once by the template.
      */
     public function test_caption_is_not_double_escaped(): void {
-        global $DB, $OUTPUT;
+        global $DB, $PAGE;
 
         $this->assertSame('Tom & Jerry', text_formatter::plain('  Tom & Jerry ', \core\context\system::instance()));
 
@@ -194,12 +194,13 @@ final class regression_test extends \advanced_testcase {
             'Pais & Filhos',
             $metadata
         );
-        $data = $renderable->export_for_template($OUTPUT);
+        $output = $PAGE->get_renderer('core');
+        $data = $renderable->export_for_template($output);
 
         $this->assertSame('Tom & Jerry', $data->images[0]->caption);
         $this->assertSame('Cão "feliz"', $data->images[0]->alt);
 
-        $html = $OUTPUT->render($renderable);
+        $html = $output->render($renderable);
         $this->assertStringContainsString('Tom &amp; Jerry', $html);
         $this->assertStringNotContainsString('&amp;amp;', $html);
     }
