@@ -113,6 +113,14 @@ comments, and animation metadata are discarded. Administrators should still
 keep the server image library patched and choose upload limits appropriate for
 their infrastructure.
 
+Photos restored from a backup, or kept from a version older than 2.0, are
+cleaned in the background (Moodle cron must be running). Until that succeeds
+they are neither listed nor served, and managers see how many photos are
+waiting. A photo that cannot be cleaned stays hidden and should be replaced.
+
+Pages only ever load small previews. While a preview is being prepared, a light
+placeholder is shown; the full photo loads only when someone opens it.
+
 The display order is managed in **Manage gallery > Order** by dragging the
 photos, or with the keyboard. The featured image always remains first.
 
@@ -186,3 +194,20 @@ GNU GPL v3 or later.
 ### Adding a student photo
 
 ![Adding a student photo](docs/screenshots/07-submit-photo.png)
+
+### Ordering photos by dragging
+
+![Order tab](docs/screenshots/08-order.png)
+
+### Sending a photo back with a comment
+
+![Sending a photo back](docs/screenshots/09-send-back.png)
+
+### What the student sees
+
+![The teacher's comment on the student's photo](docs/screenshots/10-student-comment.png)
+
+### Notification
+
+![Notification of a photo sent back](docs/screenshots/11-notification.png)
+
