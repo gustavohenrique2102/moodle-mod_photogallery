@@ -32,12 +32,24 @@ $string['alttexttoolong'] =
     'The alternative text cannot be longer than {$a} characters.';
 $string['animatedimagenotsupported'] =
     'The photograph "{$a}" is animated. Only static JPEG, PNG, and WebP images are supported.';
+$string['approvalisoff'] =
+    'Student photos are published without approval.';
+$string['approvalison'] =
+    'Teacher approval is required.';
+$string['approve'] =
+    'Approve';
+$string['approveall'] =
+    'Approve all on this page';
 $string['backtogallery'] =
     'Back to gallery';
 $string['batchuploadinfo'] =
     'To upload several photographs at once, select the files on your computer and drag them all into the area above.';
 $string['captiontoolong'] =
     'The text cannot be longer than {$a} characters.';
+$string['changesetting'] =
+    'Change';
+$string['classphotos'] =
+    'Class photos';
 $string['coverheading'] =
     'Featured image';
 $string['coverimage'] =
@@ -48,6 +60,8 @@ $string['deletephoto'] =
     'Delete photo';
 $string['deletephotoconfirm'] =
     'Delete this photo? This cannot be undone.';
+$string['editedafterapproval'] =
+    'Changed after it was approved';
 $string['editmetadata'] =
     'Manage gallery';
 $string['editmetadatatitle'] =
@@ -128,6 +142,8 @@ $string['metadataupdated'] =
     'The captions and alternative text have been updated.';
 $string['metadatavaluetoolong'] =
     'This metadata value cannot contain more than {$a} characters.';
+$string['moderationstatus'] =
+    'Photo status';
 $string['modulename'] = 'Photo gallery';
 $string['modulename_help'] =
     '<h4>Key features</h4>
@@ -150,8 +166,16 @@ $string['nextimage'] = 'Next photograph';
 $string['noautocompletioninline'] =
     'Completion based on viewing cannot be used because this activity displays its photographs directly on the course page.';
 $string['noimages'] = 'No photographs have been added to this gallery.';
+$string['nopendingphotos'] =
+    'No photos are waiting for approval.';
 $string['nophotosmetadata'] =
     'The gallery does not yet contain photographs to edit.';
+$string['nopublishedphotos'] =
+    'No student photos have been published yet.';
+$string['pendingcount'] =
+    '{$a} pending';
+$string['pendingtab'] =
+    'Pending ({$a})';
 $string['photoalttext'] =
     'Alternative text';
 $string['photoalttext_help'] =
@@ -176,6 +200,8 @@ $string['photoorder'] =
     'Photograph order';
 $string['photoorderupdated'] =
     'The photograph order has been updated.';
+$string['photosapproved'] =
+    'Photos approved: {$a}.';
 $string['photosimported'] =
     '{$a} photographs were imported from the ZIP archive.';
 $string['photosupdated'] =
@@ -189,6 +215,8 @@ $string['previewphotos'] = '{$a} photos';
 $string['previousimage'] = 'Previous photograph';
 $string['privacy:metadata'] =
     'The Photo gallery activity stores only the gallery settings, photographs, and image metadata, without associating them with a specific user.';
+$string['publishedtab'] =
+    'Published ({$a})';
 $string['remainingphotos'] = '+{$a}';
 $string['remainingphotosaccessible'] =
     '{$a} more photographs are available in this viewer.';
@@ -200,6 +228,8 @@ $string['savemetadata'] =
     'Save captions and accessibility';
 $string['savephotos'] =
     'Save photo changes';
+$string['studentphotoalt'] =
+    'Photo by {$a}';
 $string['submissionalttext'] =
     'Description for screen readers';
 $string['submissionalttext_help'] =
@@ -241,6 +271,8 @@ $string['targetposition'] =
 $string['targetposition_help'] =
     'Enter the position where the photograph should appear and click “Move”. The other photographs will be reorganised automatically.';
 $string['taskgeneratepreviews'] = 'Generate Photo gallery previews';
+$string['teacherphotos'] =
+    'Teacher photos';
 $string['toomanyimages'] =
     'The gallery can contain no more than {$a} photographs.';
 $string['totalphotos'] = '{$a} photographs';

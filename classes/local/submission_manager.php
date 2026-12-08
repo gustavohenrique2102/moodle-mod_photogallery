@@ -447,32 +447,6 @@ final class submission_manager {
     }
 
     /**
-     * Returns the photos waiting for approval.
-     *
-     * @param stdClass $gallery Gallery record.
-     * @param \cm_info $cm Course module.
-     * @param int $groupfilter Only this group when positive.
-     * @return stdClass[] Oldest first, indexed by ID.
-     */
-    public static function get_pending(stdClass $gallery, \cm_info $cm, int $groupfilter = 0): array {
-        global $DB;
-
-        $params = ['galleryid' => $gallery->id, 'pending' => self::STATUS_PENDING];
-        $groupsql = '';
-        if ($groupfilter > 0 && groups_get_activity_groupmode($cm) != NOGROUPS) {
-            $groupsql = ' AND groupid = :groupfilter';
-            $params['groupfilter'] = $groupfilter;
-        }
-
-        return $DB->get_records_select(
-            'photogallery_submission',
-            'photogalleryid = :galleryid AND status = :pending' . $groupsql,
-            $params,
-            'timemodified ASC, id ASC'
-        );
-    }
-
-    /**
      * Whether a user may see one student photo.
      *
      * @param stdClass $submission Submission record.

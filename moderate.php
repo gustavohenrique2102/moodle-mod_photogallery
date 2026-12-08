@@ -1,0 +1,112 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Moderation queue for student photos.
+ *
+ * @package   mod_photogallery
+ * @copyright 2026 Gustavo Soares
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+use core\output\notification;
+use mod_photogallery\local\submission_manager;
+
+require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
+
+global $DB, $OUTPUT, $PAGE, $USER;
+
+$id = required_param('id', PARAM_INT);
+$status = optional_param('status', 'pending', PARAM_ALPHA);
+$status = $status === 'published' ? 'published' : 'pending';
+
+$cm = get_coursemodule_from_id('photogallery', $id, 0, false, MUST_EXIST);
+$course = get_course($cm->course);
+$gallery = $DB->get_record('photogallery', ['id' => $cm->instance], '*', MUST_EXIST);
+
+require_course_login($course, true, $cm);
+
+$context = \core\context\module::instance($cm->id);
+require_capability('mod/photogallery:moderate', $context);
+
+$cminfo = get_fast_modinfo($course)->get_cm($cm->id);
+$pageurl = new moodle_url('/mod/photogallery/moderate.php', ['id' => $cm->id, 'status' => $status]);
+
+$PAGE->set_url($pageurl);
+$PAGE->set_cm($cminfo, $course, $gallery);
+$PAGE->set_context($context);
+$PAGE->set_pagelayout('incourse');
+$PAGE->set_heading(format_string($course->fullname, true, ['context' => $context->get_course_context()]));
+$PAGE->set_title(
+    get_string('classphotos', 'mod_photogallery')
+    . moodle_page::TITLE_SEPARATOR
+    . format_string($gallery->name, true, ['context' => $context])
+);
+
+// Approving only touches photos of this gallery that are still pending.
+$approveid = optional_param('approve', 0, PARAM_INT);
+$approveall = optional_param('approveall', 0, PARAM_BOOL);
+if (($approveid > 0 || $approveall) && confirm_sesskey()) {
+    $ids = $approveid > 0 ? [$approveid] : optional_param_array('submissionids', [], PARAM_INT);
+    $approved = 0;
+    foreach ($ids as $submissionid) {
+        $submission = $DB->get_record('photogallery_submission', [
+            'id' => $submissionid,
+            'photogalleryid' => $gallery->id,
+            'status' => submission_manager::STATUS_PENDING,
+        ]);
+        if ($submission) {
+            submission_manager::approve($submission, $cminfo);
+            $approved++;
+        }
+    }
+    redirect(
+        $pageurl,
+        get_string('photosapproved', 'mod_photogallery', $approved),
+        null,
+        notification::NOTIFY_SUCCESS
+    );
+}
+
+$groupmenu = groups_print_activity_menu($cminfo, $pageurl, true);
+$groupfilter = (int) groups_get_activity_group($cminfo, true);
+
+$visible = submission_manager::get_visible($gallery, $cminfo, (int) $USER->id, $groupfilter);
+$pending = array_filter(
+    $visible,
+    static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_PENDING
+);
+$published = array_diff_key($visible, $pending);
+
+// The queue shows the oldest request first.
+$pending = array_reverse($pending, true);
+
+$renderable = new \mod_photogallery\output\moderation(
+    $gallery,
+    $context,
+    $status === 'pending' ? $pending : $published,
+    $status,
+    count($pending),
+    count($published)
+);
+
+echo $OUTPUT->header();
+echo $OUTPUT->heading(get_string('editmetadata', 'mod_photogallery'));
+echo \mod_photogallery\output\manage_nav::render($cminfo, 'moderate');
+echo $groupmenu;
+echo $OUTPUT->render($renderable);
+echo $OUTPUT->footer();

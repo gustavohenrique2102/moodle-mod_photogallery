@@ -1,0 +1,127 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_photogallery/moderation
+
+    Queue of student photos for moderators.
+
+    Example context (json):
+    {
+        "actionurl": "https://example.com/mod/photogallery/moderate.php?id=1",
+        "cmid": 1,
+        "sesskey": "abc",
+        "ispending": true,
+        "hasitems": true,
+        "canapproveall": false,
+        "pendingurl": "#",
+        "publishedurl": "#",
+        "pendinglabel": "Pending (1)",
+        "publishedlabel": "Published (4)",
+        "approvalstate": "Teacher approval is required.",
+        "cansettings": true,
+        "settingsurl": "#",
+        "emptymessage": "No photos are waiting for approval.",
+        "items": [
+            {
+                "id": 3,
+                "url": "https://example.com/photo.jpg",
+                "thumbnailurl": "https://example.com/thumb.jpg",
+                "alt": "Photo by Ana",
+                "authorname": "Ana Lima",
+                "authorpicture": "",
+                "groupname": "Class A",
+                "timelabel": "8/12/26, 10:00",
+                "caption": "My vegetable garden",
+                "hascaption": true,
+                "edited": true,
+                "candelete": true,
+                "deleteurl": "#"
+            }
+        ]
+    }
+}}
+<div class="mod-photogallery-moderation" data-region="photogallery">
+    <div class="mod-photogallery-toolbar">
+        <nav class="mod-photogallery-segmented" aria-label="{{#str}} moderationstatus, mod_photogallery {{/str}}">
+            <a href="{{pendingurl}}" {{#ispending}}aria-current="page"{{/ispending}}>{{pendinglabel}}</a>
+            <a href="{{publishedurl}}" {{^ispending}}aria-current="page"{{/ispending}}>{{publishedlabel}}</a>
+        </nav>
+        <p class="mod-photogallery-toolbar-note">
+            {{approvalstate}}
+            {{#cansettings}}<a href="{{settingsurl}}">{{#str}} changesetting, mod_photogallery {{/str}}</a>{{/cansettings}}
+        </p>
+    </div>
+
+    {{#hasitems}}
+    <form method="post" action="{{actionurl}}">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="id" value="{{cmid}}">
+        {{#canapproveall}}
+            {{#items}}<input type="hidden" name="submissionids[]" value="{{id}}">{{/items}}
+            <div class="mod-photogallery-bulk">
+                <button type="submit" name="approveall" value="1" class="btn btn-outline-primary">
+                    {{#str}} approveall, mod_photogallery {{/str}}
+                </button>
+            </div>
+        {{/canapproveall}}
+
+        <ul class="mod-photogallery-queue">
+            {{#items}}
+            <li class="mod-photogallery-queue-item">
+                <a href="{{url}}" class="mod-photogallery-queue-photo"
+                   data-action="open-image"
+                   data-image-url="{{url}}"
+                   data-image-alt="{{alt}}"
+                   data-image-title="{{authorname}}"
+                   data-image-caption="{{caption}}">
+                    <img src="{{thumbnailurl}}" alt="{{alt}}" loading="lazy" decoding="async">
+                </a>
+                <div class="mod-photogallery-queue-body">
+                    <div class="mod-photogallery-author">
+                        {{{authorpicture}}}
+                        <div>
+                            <strong>{{authorname}}</strong>
+                            <div class="mod-photogallery-meta">{{#groupname}}{{.}} · {{/groupname}}{{timelabel}}</div>
+                        </div>
+                    </div>
+                    {{#hascaption}}<p class="mod-photogallery-queue-caption">{{caption}}</p>{{/hascaption}}
+                    {{#edited}}
+                        <span class="mod-photogallery-flag">{{#str}} editedafterapproval, mod_photogallery {{/str}}</span>
+                    {{/edited}}
+                </div>
+                <div class="mod-photogallery-queue-actions">
+                    {{#ispending}}
+                        <button type="submit" name="approve" value="{{id}}" class="btn btn-primary">
+                            {{#str}} approve, mod_photogallery {{/str}}<span class="visually-hidden"> {{authorname}}</span>
+                        </button>
+                    {{/ispending}}
+                    {{#candelete}}
+                        <a href="{{deleteurl}}" class="btn btn-outline-danger">
+                            {{#str}} delete {{/str}}<span class="visually-hidden"> {{authorname}}</span>
+                        </a>
+                    {{/candelete}}
+                </div>
+            </li>
+            {{/items}}
+        </ul>
+    </form>
+    {{/hasitems}}
+
+    {{^hasitems}}
+        <p class="mod-photogallery-empty">{{emptymessage}}</p>
+    {{/hasitems}}
+</div>
