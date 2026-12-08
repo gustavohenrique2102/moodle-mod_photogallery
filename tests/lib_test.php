@@ -38,6 +38,7 @@ namespace mod_photogallery;
  * @covers ::photogallery_cm_info_view
  * @covers ::photogallery_queue_missing_previews
  * @covers ::photogallery_view
+ * @covers ::photogallery_reset_userdata
  */
 #[\PHPUnit\Framework\Attributes\Group('mod_photogallery')]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_photogallery\task\generate_previews::class)]
@@ -56,6 +57,7 @@ namespace mod_photogallery;
 #[\PHPUnit\Framework\Attributes\CoversFunction('photogallery_cm_info_view')]
 #[\PHPUnit\Framework\Attributes\CoversFunction('photogallery_queue_missing_previews')]
 #[\PHPUnit\Framework\Attributes\CoversFunction('photogallery_view')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('photogallery_reset_userdata')]
 final class lib_test extends \advanced_testcase {
     /** A valid 1x1 PNG image. */
     private const PNG_ONE =
@@ -502,6 +504,67 @@ final class lib_test extends \advanced_testcase {
         $this->assertSame(3, (int) $cm->customdata->maxpersubmitter);
         $this->assertTrue(photogallery_supports(FEATURE_GROUPS));
         $this->assertTrue(photogallery_supports(FEATURE_GROUPINGS));
+    }
+
+    /**
+     * Course reset deletes student photos and keeps the teacher photos.
+     */
+    public function test_reset_removes_submissions(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$course, $gallery, $submission] = $this->create_gallery_with_student_photo();
+        $teacherfiles = count(photogallery_get_images(\core\context\module::instance($gallery->cmid)));
+
+        $status = photogallery_reset_userdata((object) [
+            'courseid' => $course->id,
+            'reset_photogallery_submissions' => 1,
+        ]);
+
+        $this->assertCount(1, $status);
+        $this->assertFalse($DB->record_exists('photogallery_submission', ['id' => $submission->id]));
+        $this->assertTrue(get_file_storage()->is_area_empty(
+            \core\context\module::instance($gallery->cmid)->id,
+            'mod_photogallery',
+            'submission',
+            false
+        ));
+        $this->assertCount($teacherfiles, photogallery_get_images(\core\context\module::instance($gallery->cmid)));
+        $this->assertSame([], photogallery_reset_userdata((object) ['courseid' => $course->id]));
+    }
+
+    /**
+     * Deleting the activity deletes student photos too.
+     */
+    public function test_delete_instance_removes_submissions(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [, $gallery, $submission] = $this->create_gallery_with_student_photo();
+
+        photogallery_delete_instance((int) $gallery->id);
+
+        $this->assertFalse($DB->record_exists('photogallery_submission', ['id' => $submission->id]));
+    }
+
+    /**
+     * Creates a gallery with one teacher photo and one student photo.
+     *
+     * @return array{0: \stdClass, 1: \stdClass, 2: \stdClass}
+     */
+    private function create_gallery_with_student_photo(): array {
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $gallery = $generator->create_module('photogallery', ['course' => $course->id, 'allowsubmissions' => 1]);
+        $student = $generator->create_and_enrol($course, 'student');
+        $submission = $generator->get_plugin_generator('mod_photogallery')->create_submission([
+            'photogalleryid' => $gallery->id,
+            'userid' => $student->id,
+        ]);
+
+        return [$course, $gallery, $submission];
     }
 
     /**

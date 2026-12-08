@@ -745,6 +745,13 @@ function photogallery_delete_instance_locked(
     );
 
     $DB->delete_records(
+        'photogallery_submission',
+        [
+            'photogalleryid' => $id,
+        ]
+    );
+
+    $DB->delete_records(
         'photogallery',
         [
             'id' => $id,
@@ -1033,6 +1040,69 @@ function photogallery_pluginfile(
         $forcedownload,
         $options
     );
+}
+
+/**
+ * Adds the student photo option to the course reset form.
+ *
+ * @param MoodleQuickForm $mform Reset form.
+ * @return void
+ */
+function photogallery_reset_course_form_definition(&$mform): void {
+    $mform->addElement(
+        'header',
+        'photogalleryheader',
+        get_string('modulenameplural', 'mod_photogallery')
+    );
+    $mform->addElement(
+        'advcheckbox',
+        'reset_photogallery_submissions',
+        get_string('resetsubmissions', 'mod_photogallery')
+    );
+}
+
+/**
+ * Default values of the course reset form.
+ *
+ * @param stdClass $course Course record.
+ * @return array
+ */
+function photogallery_reset_course_form_defaults($course): array {
+    return ['reset_photogallery_submissions' => 1];
+}
+
+/**
+ * Deletes student photos when a course is reset.
+ *
+ * Teacher photos are course content and are kept.
+ *
+ * @param stdClass $data Reset form data.
+ * @return array Status lines.
+ */
+function photogallery_reset_userdata($data): array {
+    global $DB;
+
+    if (empty($data->reset_photogallery_submissions)) {
+        return [];
+    }
+
+    $galleries = $DB->get_records('photogallery', ['course' => $data->courseid], '', 'id');
+    foreach ($galleries as $gallery) {
+        $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $data->courseid);
+        if (!$cm) {
+            continue;
+        }
+        \mod_photogallery\local\submission_manager::delete_all_for_gallery(
+            (int) $gallery->id,
+            \core\context\module::instance($cm->id)
+        );
+    }
+
+    return [[
+        'component' => get_string('modulenameplural', 'mod_photogallery'),
+        'item' => get_string('resetsubmissions', 'mod_photogallery'),
+        'error' => false,
+    ]];
 }
 
 /**

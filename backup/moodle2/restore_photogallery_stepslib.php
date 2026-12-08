@@ -47,7 +47,7 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
      * @return restore_path_element[]
      */
     protected function define_structure() {
-        return $this->prepare_activity_structure([
+        $paths = [
             new restore_path_element(
                 'photogallery',
                 '/activity/photogallery'
@@ -57,7 +57,16 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
                 'photogallery_image',
                 '/activity/photogallery/imagesmetadata/image'
             ),
-        ]);
+        ];
+
+        if ($this->get_setting_value('userinfo')) {
+            $paths[] = new restore_path_element(
+                'photogallery_submission',
+                '/activity/photogallery/submissions/submission'
+            );
+        }
+
+        return $this->prepare_activity_structure($paths);
     }
 
     /**
@@ -112,6 +121,32 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
         unset($data->id);
 
         $this->pendingmetadata[] = $data;
+    }
+
+    /**
+     * Restores one student photo record.
+     *
+     * Photos of users that are not restored are skipped.
+     *
+     * @param array $data Submission data.
+     */
+    protected function process_photogallery_submission($data) {
+        global $DB;
+
+        $data = (object) $data;
+        $oldid = $data->id;
+
+        $userid = $this->get_mappingid('user', $data->userid);
+        if (!$userid || $this->newphotogalleryid <= 0) {
+            return;
+        }
+
+        $data->photogalleryid = $this->newphotogalleryid;
+        $data->userid = $userid;
+        $data->groupid = empty($data->groupid) ? 0 : (int) $this->get_mappingid('group', $data->groupid);
+
+        $newid = $DB->insert_record('photogallery_submission', $data);
+        $this->set_mapping('photogallery_submission', $oldid, $newid, true);
     }
 
     /**
@@ -290,5 +325,41 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
         \mod_photogallery\task\sanitize_existing_media::queue_gallery(
             $this->newphotogalleryid
         );
+
+        $this->restore_submission_files($modulecontext);
+    }
+
+    /**
+     * Restores student photos, cleaning them before they can be served.
+     *
+     * Student photos are few and small, so they are re-encoded now instead of
+     * waiting for the background task. A photo that cannot be re-encoded is
+     * removed with its record.
+     *
+     * @param \core\context\module $modulecontext Restored activity context.
+     * @return void
+     */
+    private function restore_submission_files(\core\context\module $modulecontext): void {
+        global $DB;
+
+        $this->add_related_files('mod_photogallery', 'submission', 'photogallery_submission');
+
+        $submissions = $DB->get_records('photogallery_submission', ['photogalleryid' => $this->newphotogalleryid]);
+        foreach ($submissions as $submission) {
+            $file = \mod_photogallery\local\submission_manager::get_file($submission, $modulecontext);
+            try {
+                if (!$file instanceof stored_file) {
+                    throw new \moodle_exception('submissionphotorequired', 'mod_photogallery');
+                }
+                \mod_photogallery\local\image_validator::validate_stored_file($file);
+                \mod_photogallery\local\image_validator::sanitize_stored_file($file);
+                \mod_photogallery\local\submission_manager::generate_thumbnails(
+                    get_file_storage()->get_file_by_id($file->get_id())
+                );
+            } catch (\moodle_exception $exception) {
+                \mod_photogallery\local\submission_manager::delete_files($modulecontext, (int) $submission->id);
+                $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
+            }
+        }
     }
 }

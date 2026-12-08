@@ -212,8 +212,30 @@ $string['previewcount_help'] =
     'Define quantas fotografias serão apresentadas diretamente na página do curso ou na página inicial. Todas as demais fotografias continuarão disponíveis na página completa da galeria.';
 $string['previewphotos'] = '{$a} fotografias';
 $string['previousimage'] = 'Fotografia anterior';
-$string['privacy:metadata'] =
-    'A atividade Galeria de fotos armazena apenas as configurações, as fotografias e os metadados da galeria, sem associá-los a um usuário específico.';
+$string['privacy:metadata:core_files'] =
+    'As fotos enviadas pelos alunos são guardadas no sistema de arquivos do Moodle. As fotos do professor são conteúdo do curso e não são associadas a um usuário.';
+$string['privacy:metadata:photogallery_submission'] =
+    'Fotos que os alunos enviam para uma galeria, com o texto delas.';
+$string['privacy:metadata:photogallery_submission:alttext'] =
+    'A descrição da foto para leitores de tela.';
+$string['privacy:metadata:photogallery_submission:caption'] =
+    'O texto escrito pelo aluno.';
+$string['privacy:metadata:photogallery_submission:groupid'] =
+    'O grupo com o qual a foto foi compartilhada.';
+$string['privacy:metadata:photogallery_submission:status'] =
+    'Se a foto está publicada ou aguardando aprovação.';
+$string['privacy:metadata:photogallery_submission:timecreated'] =
+    'Quando a foto foi enviada.';
+$string['privacy:metadata:photogallery_submission:timemodified'] =
+    'Quando a foto ou o texto foi alterado pela última vez.';
+$string['privacy:metadata:photogallery_submission:userid'] =
+    'O aluno que enviou a foto.';
+$string['privacy:statuspending'] =
+    'Aguardando aprovação';
+$string['privacy:statuspublished'] =
+    'Publicada';
+$string['privacy:submissionspath'] =
+    'Minhas fotos';
 $string['publishedtab'] =
     'Publicadas ({$a})';
 $string['remainingphotos'] = '+{$a}';
@@ -223,6 +245,8 @@ $string['requireapproval'] =
     'Exigir aprovação do professor';
 $string['requireapproval_help'] =
     'Quando ativado, as fotos dos alunos só aparecem para a turma depois que um professor aprova. Se o aluno alterar o texto ou trocar uma foto já aprovada, ela volta a ficar oculta até nova aprovação.';
+$string['resetsubmissions'] =
+    'Apagar fotos enviadas pelos alunos';
 $string['savemetadata'] =
     'Salvar legendas e acessibilidade';
 $string['savephotos'] =

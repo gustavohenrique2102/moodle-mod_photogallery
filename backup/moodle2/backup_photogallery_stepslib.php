@@ -129,6 +129,39 @@ class backup_photogallery_activity_structure_step extends backup_activity_struct
         );
 
         /*
+         * Student photos are user data: only with user information.
+         */
+        $submissions = new backup_nested_element('submissions');
+        $submission = new backup_nested_element(
+            'submission',
+            ['id'],
+            [
+                'userid',
+                'groupid',
+                'caption',
+                'alttext',
+                'status',
+                'approvedonce',
+                'timecreated',
+                'timemodified',
+            ]
+        );
+        $photogallery->add_child($submissions);
+        $submissions->add_child($submission);
+
+        if ($this->get_setting_value('userinfo')) {
+            $submission->set_source_table(
+                'photogallery_submission',
+                ['photogalleryid' => backup::VAR_PARENTID],
+                'id ASC'
+            );
+        }
+
+        $submission->annotate_ids('user', 'userid');
+        $submission->annotate_ids('group', 'groupid');
+        $submission->annotate_files('mod_photogallery', 'submission', 'id');
+
+        /*
          * Permanent files included in the backup.
          *
          * Generated thumbnails are intentionally excluded.

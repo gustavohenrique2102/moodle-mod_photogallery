@@ -1,0 +1,167 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace mod_photogallery\backup;
+
+use mod_photogallery\local\image_validator;
+use mod_photogallery\local\submission_manager;
+
+defined('MOODLE_INTERNAL') || die();
+
+global $CFG;
+require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
+require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+
+/**
+ * Backup and restore of student photos.
+ *
+ * @package   mod_photogallery
+ * @category  test
+ * @copyright 2026 Gustavo Soares
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers \backup_photogallery_activity_structure_step
+ * @covers \restore_photogallery_activity_structure_step
+ */
+#[\PHPUnit\Framework\Attributes\Group('mod_photogallery')]
+#[\PHPUnit\Framework\Attributes\Group('backup')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\backup_photogallery_activity_structure_step::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\restore_photogallery_activity_structure_step::class)]
+final class submission_backup_test extends \advanced_testcase {
+    /**
+     * With user data, photos, groups and files come back, cleaned and with previews.
+     */
+    public function test_backup_restore_with_userinfo(): void {
+        global $DB;
+
+        [$course, $student, $group] = $this->create_course_with_photo();
+
+        $newcourseid = $this->backup_and_restore($course, true);
+
+        $gallery = $DB->get_record('photogallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $this->assertSame(1, (int) $gallery->allowsubmissions);
+        $this->assertSame(2, (int) $gallery->maxpersubmitter);
+        $this->assertSame(1, (int) $gallery->requireapproval);
+
+        $submission = $DB->get_record('photogallery_submission', ['photogalleryid' => $gallery->id], '*', MUST_EXIST);
+        $this->assertSame((int) $student->id, (int) $submission->userid);
+        $this->assertSame('Hello class', $submission->caption);
+        $this->assertSame(submission_manager::STATUS_PUBLISHED, (int) $submission->status);
+        $newgroupid = $DB->get_field('groups', 'id', ['courseid' => $newcourseid, 'name' => $group->name]);
+        $this->assertSame((int) $newgroupid, (int) $submission->groupid);
+
+        $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $newcourseid);
+        $context = \core\context\module::instance($cm->id);
+        $file = submission_manager::get_file($submission, $context);
+        $this->assertNotNull($file);
+        $this->assertTrue(image_validator::is_sanitised($file));
+        $this->assertNotNull(submission_manager::get_thumbnail($submission, $context, 'grid'));
+    }
+
+    /**
+     * Without user data no student photo is copied.
+     */
+    public function test_backup_without_userinfo_has_no_submissions(): void {
+        global $DB;
+
+        [$course] = $this->create_course_with_photo();
+
+        $newcourseid = $this->backup_and_restore($course, false);
+
+        $gallery = $DB->get_record('photogallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $this->assertFalse($DB->record_exists('photogallery_submission', ['photogalleryid' => $gallery->id]));
+        $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $newcourseid);
+        $this->assertTrue(get_file_storage()->is_area_empty(
+            \core\context\module::instance($cm->id)->id,
+            'mod_photogallery',
+            'submission',
+            false
+        ));
+    }
+
+    /**
+     * Creates a course with one published student photo in a group.
+     *
+     * @return array{0: \stdClass, 1: \stdClass, 2: \stdClass}
+     */
+    private function create_course_with_photo(): array {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $instance = $generator->create_module(
+            'photogallery',
+            ['course' => $course->id, 'allowsubmissions' => 1, 'maxpersubmitter' => 2, 'requireapproval' => 1],
+            ['groupmode' => SEPARATEGROUPS]
+        );
+        $student = $generator->create_and_enrol($course, 'student');
+        $group = $generator->create_group(['courseid' => $course->id, 'name' => 'Class A']);
+        $generator->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+        $generator->get_plugin_generator('mod_photogallery')->create_submission([
+            'photogalleryid' => $instance->id,
+            'userid' => $student->id,
+            'groupid' => $group->id,
+            'caption' => 'Hello class',
+            'status' => submission_manager::STATUS_PUBLISHED,
+        ]);
+
+        return [$course, $student, $group];
+    }
+
+    /**
+     * Backs up a course and restores it into a new course.
+     *
+     * @param \stdClass $course Course.
+     * @param bool $userinfo Whether to include user data.
+     * @return int New course ID.
+     */
+    private function backup_and_restore(\stdClass $course, bool $userinfo): int {
+        global $CFG, $USER;
+
+        $CFG->backup_file_logger_level = \backup::LOG_NONE;
+
+        $bc = new \backup_controller(
+            \backup::TYPE_1COURSE,
+            $course->id,
+            \backup::FORMAT_MOODLE,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_IMPORT,
+            $USER->id
+        );
+        $bc->get_plan()->get_setting('users')->set_status(\backup_setting::NOT_LOCKED);
+        $bc->get_plan()->get_setting('users')->set_value($userinfo);
+        $backupid = $bc->get_backupid();
+        $bc->execute_plan();
+        $bc->destroy();
+
+        $newcourseid = \restore_dbops::create_new_course($course->fullname, $course->shortname . '_2', $course->category);
+        $rc = new \restore_controller(
+            $backupid,
+            $newcourseid,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_GENERAL,
+            $USER->id,
+            \backup::TARGET_NEW_COURSE
+        );
+        $rc->get_plan()->get_setting('users')->set_status(\backup_setting::NOT_LOCKED);
+        $rc->get_plan()->get_setting('users')->set_value($userinfo);
+        $this->assertTrue($rc->execute_precheck());
+        $rc->execute_plan();
+        $rc->destroy();
+
+        return (int) $newcourseid;
+    }
+}

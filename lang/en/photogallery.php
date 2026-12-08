@@ -213,8 +213,30 @@ $string['previewcount_help'] =
     'Defines how many photographs are displayed directly on the course page or site home page. All other photographs remain available on the full gallery page.';
 $string['previewphotos'] = '{$a} photos';
 $string['previousimage'] = 'Previous photograph';
-$string['privacy:metadata'] =
-    'The Photo gallery activity stores only the gallery settings, photographs, and image metadata, without associating them with a specific user.';
+$string['privacy:metadata:core_files'] =
+    'The photos added by students are stored with the Moodle file system. Photos added by teachers are course content and are not linked to a user.';
+$string['privacy:metadata:photogallery_submission'] =
+    'Photos that students add to a gallery, with their text.';
+$string['privacy:metadata:photogallery_submission:alttext'] =
+    'The description of the photo for screen readers.';
+$string['privacy:metadata:photogallery_submission:caption'] =
+    'The text written by the student.';
+$string['privacy:metadata:photogallery_submission:groupid'] =
+    'The group the photo was shared with.';
+$string['privacy:metadata:photogallery_submission:status'] =
+    'Whether the photo is published or waiting for approval.';
+$string['privacy:metadata:photogallery_submission:timecreated'] =
+    'When the photo was added.';
+$string['privacy:metadata:photogallery_submission:timemodified'] =
+    'When the photo or its text was last changed.';
+$string['privacy:metadata:photogallery_submission:userid'] =
+    'The student who added the photo.';
+$string['privacy:statuspending'] =
+    'Waiting for approval';
+$string['privacy:statuspublished'] =
+    'Published';
+$string['privacy:submissionspath'] =
+    'My photos';
 $string['publishedtab'] =
     'Published ({$a})';
 $string['remainingphotos'] = '+{$a}';
@@ -224,6 +246,8 @@ $string['requireapproval'] =
     'Require teacher approval';
 $string['requireapproval_help'] =
     'When enabled, student photos are only shown to the class after a teacher approves them. If a student changes the text or replaces an approved photo, it is hidden again until it is approved.';
+$string['resetsubmissions'] =
+    'Delete photos added by students';
 $string['savemetadata'] =
     'Save captions and accessibility';
 $string['savephotos'] =
