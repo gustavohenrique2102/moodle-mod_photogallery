@@ -53,6 +53,17 @@ final class zip_importer {
     /** Number of decompressed bytes read from an archive stream at once. */
     private const STREAM_CHUNK_SIZE = 65536;
 
+    /**
+     * Archives extracted and checked by validate() in this request, by archive key.
+     *
+     * The form validates a ZIP and the save stages it in the same request. Keeping
+     * the extracted files lets the save reuse them instead of copying, extracting
+     * and checking the whole archive a second time.
+     *
+     * @var array<string, stdClass>
+     */
+    private static array $prepared = [];
+
     /** Supported static raster extensions inside ZIP archives. */
     private const ALLOWED_EXTENSIONS = [
         'jpg',
@@ -149,7 +160,8 @@ final class zip_importer {
             static fn(array $files): array => array_map(
                 static fn(stdClass $file): string => $file->entry,
                 $files
-            )
+            ),
+            true
         );
     }
 
@@ -400,6 +412,7 @@ final class zip_importer {
      * @param int $currentbytes Existing image bytes.
      * @param int $currentpixels Existing decoded pixels.
      * @param callable $callback Receives prepared temporary files.
+     * @param bool $keep Keep the extracted files for a later call in this request.
      * @return mixed Callback result.
      */
     private static function with_prepared_archive(
@@ -408,11 +421,26 @@ final class zip_importer {
         int $currentcount,
         int $currentbytes,
         int $currentpixels,
-        callable $callback
+        callable $callback,
+        bool $keep = false
     ): mixed {
         $zipfile = self::get_zip_file($draftitemid);
         if ($zipfile === null) {
             return $callback([]);
+        }
+
+        // An archive validate() already extracted and checked in this request is
+        // reused once. Its checks used the real gallery totals, which are stricter
+        // than the ones of any later call, and the caller enforces final limits.
+        $key = $draftitemid . ':' . $zipfile->get_contenthash() . ':' . sha1(json_encode($options));
+        if (!$keep && isset(self::$prepared[$key])) {
+            $cached = self::$prepared[$key];
+            unset(self::$prepared[$key]);
+            try {
+                return $callback(array_map(static fn(stdClass $file): stdClass => clone $file, $cached->files));
+            } finally {
+                fulldelete($cached->directory);
+            }
         }
 
         $zippath = null;
@@ -510,7 +538,12 @@ final class zip_importer {
                 ];
             }
 
-            return $callback($preparedfiles);
+            $result = $callback($preparedfiles);
+            if ($keep) {
+                self::keep_prepared($key, $temporarydirectory, $preparedfiles);
+                $temporarydirectory = null;
+            }
+            return $result;
         } finally {
             if ($zippath !== null) {
                 @unlink($zippath);
@@ -1083,6 +1116,36 @@ final class zip_importer {
         }
 
         return $preparedfiles;
+    }
+
+    /**
+     * Keeps an extracted archive until it is reused or the request ends.
+     *
+     * @param string $key Archive key.
+     * @param string $directory Temporary directory holding the extracted files.
+     * @param stdClass[] $files Prepared files.
+     * @return void
+     */
+    private static function keep_prepared(string $key, string $directory, array $files): void {
+        if (isset(self::$prepared[$key])) {
+            fulldelete(self::$prepared[$key]->directory);
+        }
+        if (empty(self::$prepared)) {
+            \core_shutdown_manager::register_function([self::class, 'discard_prepared']);
+        }
+        self::$prepared[$key] = (object) ['directory' => $directory, 'files' => $files];
+    }
+
+    /**
+     * Deletes extracted archives that were validated but not saved.
+     *
+     * @return void
+     */
+    public static function discard_prepared(): void {
+        foreach (self::$prepared as $prepared) {
+            fulldelete($prepared->directory);
+        }
+        self::$prepared = [];
     }
 
     /**

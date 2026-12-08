@@ -47,7 +47,7 @@
             {{#cover}}
                 <div class="mod-photogallery-order-cover">
                     <span class="mod-photogallery-order-position">1</span>
-                    <img src="{{thumbnailurl}}" alt="{{alt}}" draggable="false">
+                    {{> mod_photogallery/thumbnail }}
                     <span class="mod-photogallery-order-label">{{#str}} coveralwaysfirst, mod_photogallery {{/str}}</span>
                 </div>
             {{/cover}}
@@ -59,7 +59,7 @@
                     <span class="mod-photogallery-order-handle" data-drag-type="move" role="button" tabindex="0"
                           title="{{movelabel}}">
                         <span class="mod-photogallery-order-position" data-region="position">{{position}}</span>
-                        <img src="{{thumbnailurl}}" alt="" draggable="false" loading="lazy" decoding="async">
+                        {{#thumbnailurl}}<img src="{{thumbnailurl}}" alt="" draggable="false" loading="lazy" decoding="async">{{/thumbnailurl}}{{^thumbnailurl}}<span class="mod-photogallery-placeholder" aria-hidden="true">{{#str}} thumbnailpending, mod_photogallery {{/str}}</span>{{/thumbnailurl}}
                         <span class="mod-photogallery-order-label">{{label}}</span>
                     </span>
                 </li>

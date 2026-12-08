@@ -230,6 +230,8 @@ $string['movephoto'] =
     'Move {$a}';
 $string['movephotodown'] =
     '↓ Move down';
+$string['movephotonumber'] =
+    'Move photo {$a} to this position';
 $string['movephotoup'] =
     '↑ Move up';
 $string['movetoposition'] =
@@ -406,12 +408,18 @@ $string['targetposition'] =
     'New position';
 $string['targetposition_help'] =
     'Enter the position where the photograph should appear and click “Move”. The other photographs will be reorganised automatically.';
+$string['targetpositionforphoto'] =
+    'New position for photo {$a}';
 $string['taskgeneratepreviews'] = 'Generate Photo gallery previews';
 $string['teacherphotos'] =
     'Teacher photos';
+$string['thumbnailpending'] =
+    'Preview being prepared';
 $string['toomanyimages'] =
     'The gallery can contain no more than {$a} photographs.';
 $string['totalphotos'] = '{$a} photographs';
+$string['unpublishedmedia'] =
+    '{$a} photo(s) are hidden from the gallery until they are processed. Photos restored from a backup or kept from an older version are cleaned in the background (this needs cron). A photo that cannot be processed stays hidden: replace it in the activity settings.';
 $string['viewmorephotos'] = 'View more photos';
 $string['zipareatoolarge'] =
     'The imported photographs would exceed the gallery storage limit of {$a}.';

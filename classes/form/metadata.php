@@ -73,31 +73,36 @@ class metadata extends \moodleform {
 
             $previewfile = $previews[$file->get_contenthash()] ?? null;
 
-            $thumbnailfile = $previewfile ?? $file;
-
-            $imageurl =
-                \moodle_url::make_pluginfile_url(
-                    $thumbnailfile->get_contextid(),
-                    $thumbnailfile->get_component(),
-                    $thumbnailfile->get_filearea(),
-                    $thumbnailfile->get_itemid(),
-                    $thumbnailfile->get_filepath(),
-                    $thumbnailfile->get_filename(),
-                    false
+            // The original is never used as a preview: it could be many megabytes.
+            if ($previewfile) {
+                $thumbnailhtml = \html_writer::img(
+                    \moodle_url::make_pluginfile_url(
+                        $previewfile->get_contextid(),
+                        $previewfile->get_component(),
+                        $previewfile->get_filearea(),
+                        $previewfile->get_itemid(),
+                        $previewfile->get_filepath(),
+                        $previewfile->get_filename(),
+                        false
+                    ),
+                    '',
+                    [
+                        'class' => 'mod-photogallery-metadata-thumbnail',
+                        'loading' => 'lazy',
+                    ]
                 );
+            } else {
+                $thumbnailhtml = \html_writer::span(
+                    get_string('thumbnailpending', 'mod_photogallery'),
+                    'mod-photogallery-placeholder',
+                    ['aria-hidden' => 'true']
+                );
+            }
 
             $missingalt = trim((string) ($record->alttext ?? '')) === '';
 
             $preview = \html_writer::div(
-                \html_writer::img(
-                    $imageurl,
-                    '',
-                    [
-                        'class' =>
-                            'mod-photogallery-metadata-thumbnail',
-                        'loading' => 'lazy',
-                    ]
-                ) .
+                $thumbnailhtml .
                 \html_writer::div(
                     s($file->get_filename()),
                     'mod-photogallery-meta mt-2'
@@ -169,8 +174,9 @@ class metadata extends \moodleform {
                         'step' => 1,
                         'inputmode' => 'numeric',
                         'aria-label' => get_string(
-                            'targetposition',
-                            'mod_photogallery'
+                            'targetpositionforphoto',
+                            'mod_photogallery',
+                            $number
                         ),
                     ]
                 );
@@ -184,6 +190,11 @@ class metadata extends \moodleform {
                     ),
                     [
                         'class' => 'btn btn-secondary',
+                        'aria-label' => get_string(
+                            'movephotonumber',
+                            'mod_photogallery',
+                            $number
+                        ),
                     ]
                 );
 

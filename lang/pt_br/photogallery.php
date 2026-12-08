@@ -229,6 +229,8 @@ $string['movephoto'] =
     'Mover {$a}';
 $string['movephotodown'] =
     '↓ Descer';
+$string['movephotonumber'] =
+    'Mover a foto {$a} para esta posição';
 $string['movephotoup'] =
     '↑ Subir';
 $string['movetoposition'] =
@@ -405,12 +407,18 @@ $string['targetposition'] =
     'Nova posição';
 $string['targetposition_help'] =
     'Informe a posição em que a fotografia deve aparecer e clique em “Mover”. As demais fotografias serão reorganizadas automaticamente.';
+$string['targetpositionforphoto'] =
+    'Nova posição da foto {$a}';
 $string['taskgeneratepreviews'] = 'Gerar prévias da Galeria de fotos';
 $string['teacherphotos'] =
     'Fotos do professor';
+$string['thumbnailpending'] =
+    'Miniatura em preparação';
 $string['toomanyimages'] =
     'A galeria pode conter no máximo {$a} fotografias.';
 $string['totalphotos'] = '{$a} fotografias';
+$string['unpublishedmedia'] =
+    '{$a} foto(s) estão ocultas na galeria até serem processadas. Fotos restauradas de um backup ou mantidas de uma versão antiga são limpas em segundo plano (é preciso o cron). Uma foto que não puder ser processada continua oculta: substitua-a nas configurações da atividade.';
 $string['viewmorephotos'] = 'Ver mais fotos';
 $string['zipareatoolarge'] =
     'As fotografias importadas ultrapassariam o limite total de armazenamento da galeria de {$a}.';

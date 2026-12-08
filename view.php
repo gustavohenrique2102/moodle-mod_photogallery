@@ -173,6 +173,7 @@ if (\mod_photogallery\local\submission_manager::can_submit($photogallery, $conte
 }
 
 echo $OUTPUT->header();
+echo photogallery_unpublished_media_notice($context);
 
 if ($actions) {
     echo html_writer::div(implode('', $actions), 'mod-photogallery-actions mod-photogallery-page-actions');

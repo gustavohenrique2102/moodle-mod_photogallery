@@ -64,7 +64,7 @@
                    data-image-title="{{filename}}"
                    data-image-caption="{{caption}}"
                    data-image-author="{{authorname}}">
-                    <img src="{{thumbnailurl}}" alt="{{alt}}" loading="lazy" decoding="async">
+                    {{> mod_photogallery/thumbnail }}
                     {{#showremaining}}
                         <span class="mod-photogallery-tile-more" aria-hidden="true">{{remaininglabel}}</span>
                         <span class="visually-hidden" data-region="remaining-photos-notice" hidden>{{remainingaccessiblelabel}}</span>
@@ -81,7 +81,8 @@
                    data-image-alt="{{alt}}"
                    data-image-title="{{filename}}"
                    data-image-caption="{{caption}}"
-                   data-image-author="{{authorname}}"></a>
+                   data-image-author="{{authorname}}"
+                   data-thumbnail-url="{{thumbnailurl}}"></a>
             {{/hiddenimages}}
         </div>
     {{/hasimages}}

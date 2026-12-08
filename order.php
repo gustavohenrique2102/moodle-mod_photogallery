@@ -45,14 +45,14 @@ $galleryname = format_string($photogallery->name, true, ['context' => $context])
 $PAGE->set_title(get_string('photoordertab', 'mod_photogallery') . moodle_page::TITLE_SEPARATOR . $galleryname);
 $PAGE->set_heading(format_string($course->fullname, true, ['context' => $context->get_course_context()]));
 
-// Every photograph needs a metadata record to be moved.
-\mod_photogallery\local\metadata_manager::reconcile_files((int) $photogallery->id, $context, true);
+// Rendering never writes; set_image_order reconciles before it saves.
 $metadata = \mod_photogallery\local\metadata_manager::get_by_pathnamehash((int) $photogallery->id);
 $files = photogallery_get_display_images($context, (int) $photogallery->id, $metadata);
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('editmetadata', 'mod_photogallery'));
 echo \mod_photogallery\output\manage_nav::render($cm, 'order');
+echo photogallery_unpublished_media_notice($context);
 
 if (empty($files)) {
     echo $OUTPUT->notification(

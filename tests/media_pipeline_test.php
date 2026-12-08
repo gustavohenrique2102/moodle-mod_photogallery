@@ -146,6 +146,32 @@ final class media_pipeline_test extends \advanced_testcase {
     }
 
     /**
+     * The save reuses the archive the form validation already extracted, then cleans it up.
+     */
+    public function test_validated_zip_is_extracted_once(): void {
+        $course = $this->getDataGenerator()->create_course();
+        $zipdraftitemid = $this->create_zip_draft(['photo.png' => base64_decode(self::PNG_RED)]);
+        $prepared = new \ReflectionProperty(zip_importer::class, 'prepared');
+
+        $this->assertSame(['photo.png'], zip_importer::validate($zipdraftitemid, $course));
+        $kept = $prepared->getValue();
+        $this->assertCount(1, $kept);
+        $directory = reset($kept)->directory;
+        $this->assertDirectoryExists($directory);
+
+        $this->assertSame(1, zip_importer::import_to_draft($zipdraftitemid, file_get_unused_draft_itemid(), $course));
+        $this->assertSame([], $prepared->getValue());
+        $this->assertDirectoryDoesNotExist($directory);
+
+        // A validation that is never followed by a save is cleaned up at the end of the request.
+        zip_importer::validate($zipdraftitemid, $course);
+        $kept = $prepared->getValue();
+        $directory = reset($kept)->directory;
+        zip_importer::discard_prepared();
+        $this->assertDirectoryDoesNotExist($directory);
+    }
+
+    /**
      * Windows device names are rejected before extraction on every platform.
      */
     public function test_zip_rejects_windows_device_path(): void {

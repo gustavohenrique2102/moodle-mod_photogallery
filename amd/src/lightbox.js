@@ -81,7 +81,8 @@ const getGalleryImages = gallery => Array.from(
     alt: element.dataset.imageAlt || '',
     caption: element.dataset.imageCaption || '',
     author: element.dataset.imageAuthor || '',
-    thumb: element.querySelector('img')?.src || element.dataset.imageUrl || element.href,
+    // Never fall back to the original: the strip would download every full photo.
+    thumb: element.querySelector('img')?.src || element.dataset.thumbnailUrl || '',
     trigger: element,
 })).filter(image => image.url);
 
@@ -193,11 +194,17 @@ const buildLightboxBody = (images, currentIndex, labels) => {
             if (index === currentIndex) {
                 button.setAttribute('aria-current', 'true');
             }
-            const thumb = document.createElement('img');
-            thumb.src = item.thumb;
-            thumb.alt = '';
-            thumb.loading = 'lazy';
-            button.append(thumb);
+            if (item.thumb) {
+                const thumb = document.createElement('img');
+                thumb.src = item.thumb;
+                thumb.alt = '';
+                thumb.loading = 'lazy';
+                button.append(thumb);
+            } else {
+                const placeholder = document.createElement('span');
+                placeholder.className = 'mod-photogallery-placeholder';
+                button.append(placeholder);
+            }
             strip.append(button);
         });
         container.append(strip);

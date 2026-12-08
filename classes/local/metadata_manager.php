@@ -288,7 +288,21 @@ final class metadata_manager {
                 $pathnamehash = $file->get_pathnamehash();
                 $record = $recordsbyhash[$pathnamehash] ?? null;
 
-                if (!$record || !hash_equals((string) $record->contenthash, $file->get_contenthash())) {
+                if (!$record) {
+                    // Pages render without writing, so a photograph that still has no
+                    // record (for example, just restored) gets one when it is saved.
+                    $record = (object) [
+                        'photogalleryid' => $photogalleryid,
+                        'pathnamehash' => $pathnamehash,
+                        'contenthash' => $file->get_contenthash(),
+                        'caption' => '',
+                        'alttext' => '',
+                        'sortorder' => $index,
+                        'timecreated' => $now,
+                        'timemodified' => $now,
+                    ];
+                    $record->id = $DB->insert_record('photogallery_image', $record);
+                } else if (!hash_equals((string) $record->contenthash, $file->get_contenthash())) {
                     throw new \moodle_exception('metadataconflict', 'mod_photogallery');
                 }
 

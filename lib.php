@@ -788,6 +788,65 @@ function photogallery_get_images(context_module $context): array {
 }
 
 /**
+ * Returns whether a stored photograph may be listed and served.
+ *
+ * Only supported formats carrying this site's sanitisation marker are
+ * published. Restored or legacy originals stay hidden until the background
+ * sanitisation succeeds, and files it rejects are never published.
+ *
+ * @param stored_file $file Stored photograph.
+ * @return bool
+ */
+function photogallery_is_publishable_file(stored_file $file): bool {
+    return !$file->is_directory()
+        && in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true)
+        && \mod_photogallery\local\image_validator::is_sanitised($file);
+}
+
+/**
+ * Counts teacher photographs that are stored but not published yet.
+ *
+ * @param context_module $context Activity module context.
+ * @return int
+ */
+function photogallery_count_unpublished_media(context_module $context): int {
+    $count = 0;
+    $filestorage = get_file_storage();
+    foreach (['images', 'cover'] as $filearea) {
+        $files = $filestorage->get_area_files($context->id, 'mod_photogallery', $filearea, 0, 'id ASC', false);
+        foreach ($files as $file) {
+            if (!photogallery_is_publishable_file($file)) {
+                $count++;
+            }
+        }
+    }
+    return $count;
+}
+
+/**
+ * Renders a notice about photographs that are stored but hidden, for managers.
+ *
+ * @param context_module $context Activity module context.
+ * @return string Notification HTML, or an empty string.
+ */
+function photogallery_unpublished_media_notice(context_module $context): string {
+    global $OUTPUT;
+
+    if (!has_capability('mod/photogallery:manage', $context)) {
+        return '';
+    }
+    $count = photogallery_count_unpublished_media($context);
+    if ($count === 0) {
+        return '';
+    }
+    return $OUTPUT->notification(
+        get_string('unpublishedmedia', 'mod_photogallery', $count),
+        \core\output\notification::NOTIFY_WARNING,
+        false
+    );
+}
+
+/**
  * Lists the gallery file areas exposed to Moodle's file browser.
  *
  * Generated thumbnails are deliberately excluded because they can be
@@ -1019,13 +1078,16 @@ function photogallery_pluginfile(
         return false;
     }
 
-    // Legacy active or unsupported formats remain stored but are never served.
+    // Unsupported, legacy or restored originals waiting for sanitisation are never served.
     if (
         in_array($filearea, ['images', 'cover', \mod_photogallery\local\submission_manager::FILEAREA], true)
-        && !in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true)
+        && !photogallery_is_publishable_file($file)
     ) {
         return false;
     }
+
+    // Access depends on the course and activity, so shared caches must not keep a copy.
+    $options['cacheability'] = 'private';
 
     // Restricts the capabilities of files displayed in the browser.
     header('X-Content-Type-Options: nosniff');
@@ -1530,14 +1592,9 @@ function photogallery_get_display_images(
     int $photogalleryid,
     ?array $metadata = null
 ): array {
-    $supportedmimetypes = ['image/jpeg', 'image/png', 'image/webp'];
     $images = array_values(array_filter(
         photogallery_get_images($context),
-        static fn(stored_file $file): bool => in_array(
-            $file->get_mimetype(),
-            $supportedmimetypes,
-            true
-        )
+        'photogallery_is_publishable_file'
     ));
 
     if ($metadata === null) {
@@ -1599,7 +1656,7 @@ function photogallery_get_display_images(
 
     if (
         !$cover instanceof stored_file
-        || !in_array($cover->get_mimetype(), $supportedmimetypes, true)
+        || !photogallery_is_publishable_file($cover)
     ) {
         return $orderedimages;
     }

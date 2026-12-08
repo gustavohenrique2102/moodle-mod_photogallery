@@ -798,3 +798,33 @@
     border: 2px dashed var(--bs-primary);
     opacity: 0.5;
 }
+
+/* Shown while a preview is being prepared; the original photo is never used as a preview. */
+.mod-photogallery-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-height: 4rem;
+    padding: 0.5rem;
+    background: var(--mod-photogallery-placeholder, var(--bs-secondary-bg));
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.mod-photogallery-card-photo .mod-photogallery-placeholder,
+.mod-photogallery-order-item .mod-photogallery-placeholder,
+.mod-photogallery-order-cover .mod-photogallery-placeholder,
+.mod-photogallery-metadata-preview .mod-photogallery-placeholder {
+    aspect-ratio: 4 / 3;
+    height: auto;
+    border-radius: 4px;
+}
+
+.mod-photogallery-lightbox-strip .mod-photogallery-placeholder {
+    min-height: 0;
+    padding: 0;
+}

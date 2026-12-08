@@ -315,12 +315,20 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
             );
         }
 
+        // Every restored photograph gets a metadata record now, so pages never need to write.
+        \mod_photogallery\local\metadata_manager::reconcile_files(
+            $this->newphotogalleryid,
+            $modulecontext,
+            true
+        );
+
         /*
          * Backups may contain legacy media that does not satisfy the current
-         * validation rules. Keep the restored files and metadata intact, then
-         * sanitise supported media asynchronously. Until the task runs, the
-         * originals are served as restored (embedded metadata included). The
-         * sanitisation task queues previews only after a successful rewrite.
+         * validation rules, or media sanitised on another site. Keep the
+         * restored files and metadata intact, then sanitise them
+         * asynchronously. Until the task succeeds the photographs are neither
+         * listed nor served, so originals with embedded metadata never leave
+         * the server. Previews are queued only after a successful rewrite.
          */
         \mod_photogallery\task\sanitize_existing_media::queue_gallery(
             $this->newphotogalleryid

@@ -628,7 +628,7 @@ final class submission_manager {
     /**
      * Creates the grid and mosaic previews of a stored photo.
      *
-     * A failure leaves no preview, and the original photo is shown instead.
+     * A failure leaves no preview, and a light placeholder is shown instead.
      *
      * @param stored_file $file Stored student photo.
      * @return void

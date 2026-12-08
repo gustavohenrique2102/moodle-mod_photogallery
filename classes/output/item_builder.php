@@ -26,6 +26,7 @@ namespace mod_photogallery\output;
 
 use core\context\module as context_module;
 use core\output\renderer_base;
+use mod_photogallery\local\image_validator;
 use mod_photogallery\local\submission_manager;
 use mod_photogallery\local\thumbnail_manager;
 use moodle_url;
@@ -61,19 +62,23 @@ final class item_builder {
     ): array {
         $files = array_values($files);
         $formattedname = text_formatter::plain($galleryname, $context);
-        $previews = $mode === null ? [] : thumbnail_manager::queue_missing_for_mode($files, $context, $mode);
+        // Entries that are not shown (the +N in the mosaic) only reuse grid previews that
+        // already exist. Originals are never used as previews: they load only when opened.
+        $previews = $mode === null
+            ? thumbnail_manager::get_existing_previews($files, $context, 'grid')
+            : thumbnail_manager::queue_missing_for_mode($files, $context, $mode);
 
         $items = [];
         foreach ($files as $index => $file) {
             $record = $metadata[$file->get_pathnamehash()] ?? null;
             $caption = text_formatter::plain((string) ($record->caption ?? ''), $context);
             $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $context);
-            $preview = $previews[$file->get_contenthash()] ?? $file;
+            $preview = $previews[$file->get_contenthash()] ?? null;
 
             $items[] = (object) [
                 'key' => 't' . $file->get_id(),
                 'url' => self::file_url($file, 'oid'),
-                'thumbnailurl' => self::file_url($preview, 'rev'),
+                'thumbnailurl' => $preview ? self::file_url($preview, 'rev') : '',
                 'filename' => $file->get_filename(),
                 'alt' => $alttext !== '' ? $alttext : get_string('imagealt', 'mod_photogallery', (object) [
                     'number' => $firstnumber + $index,
@@ -126,10 +131,10 @@ final class item_builder {
         $items = [];
         foreach ($submissions as $submission) {
             $file = submission_manager::get_file($submission, $context);
-            if (!$file instanceof stored_file) {
+            if (!$file instanceof stored_file || !image_validator::is_sanitised($file)) {
                 continue;
             }
-            $preview = submission_manager::get_thumbnail($submission, $context, $mode) ?? $file;
+            $preview = submission_manager::get_thumbnail($submission, $context, $mode);
             $user = $users[$submission->userid] ?? null;
             $authorname = $user ? fullname($user, $viewfullnames) : get_string('unknownuser');
             $caption = text_formatter::plain((string) $submission->caption, $context);
@@ -147,7 +152,7 @@ final class item_builder {
                 'key' => 's' . $submission->id,
                 'id' => (int) $submission->id,
                 'url' => self::file_url($file, 'oid'),
-                'thumbnailurl' => self::file_url($preview, 'rev'),
+                'thumbnailurl' => $preview ? self::file_url($preview, 'rev') : '',
                 'filename' => $file->get_filename(),
                 'alt' => $alttext !== '' ? $alttext : get_string('studentphotoalt', 'mod_photogallery', $authorname),
                 'caption' => $caption,

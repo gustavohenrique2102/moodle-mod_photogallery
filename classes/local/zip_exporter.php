@@ -76,7 +76,7 @@ final class zip_exporter {
         $viewfullnames = has_capability('moodle/site:viewfullnames', $context, $userid);
         foreach (array_reverse($submissions, true) as $submission) {
             $file = submission_manager::get_file($submission, $context);
-            if (!$file instanceof stored_file) {
+            if (!$file instanceof stored_file || !image_validator::is_sanitised($file)) {
                 continue;
             }
             $author = isset($authors[$submission->userid])

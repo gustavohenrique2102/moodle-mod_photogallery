@@ -152,6 +152,9 @@ final class sanitize_existing_media extends adhoc_task {
                     }
                 }
 
+                // Restored or legacy photographs get metadata records here, not on page views.
+                metadata_manager::reconcile_files((int) $gallery->id, $context, true);
+
                 if ($changed) {
                     thumbnail_manager::cleanup_generated_previews($context);
                     thumbnail_manager::generate_missing_previews(

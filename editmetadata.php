@@ -49,13 +49,8 @@ $galleryname = format_string($photogallery->name, true, ['context' => $modulecon
 $PAGE->set_title(get_string('editmetadatatitle', 'mod_photogallery', $galleryname));
 $PAGE->set_heading($course->fullname);
 
-// Reconcile renames and replacements before rendering editable values.
-\mod_photogallery\local\metadata_manager::reconcile_files(
-    (int) $photogallery->id,
-    $modulecontext,
-    true
-);
-
+// Rendering never writes: metadata is reconciled when media changes, and
+// metadata_manager::save() creates any record still missing.
 $recordsbyhash = \mod_photogallery\local\metadata_manager::get_by_pathnamehash((int) $photogallery->id);
 $images = array_values(photogallery_get_display_images(
     $modulecontext,
@@ -130,6 +125,7 @@ echo \mod_photogallery\output\manage_nav::render(
     get_fast_modinfo($course)->get_cm($cm->id),
     'manage'
 );
+echo photogallery_unpublished_media_notice($modulecontext);
 
 if (empty($images)) {
     echo $OUTPUT->notification(
