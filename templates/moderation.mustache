@@ -25,12 +25,16 @@
         "cmid": 1,
         "sesskey": "abc",
         "ispending": true,
+        "isreturned": false,
+        "canapprove": true,
+        "canreturn": true,
+        "feedbackmax": 1000,
         "hasitems": true,
         "canapproveall": false,
-        "pendingurl": "#",
-        "publishedurl": "#",
-        "pendinglabel": "Pending (1)",
-        "publishedlabel": "Published (4)",
+        "tabs": [
+            {"url": "#", "label": "Pending (1)", "current": true},
+            {"url": "#", "label": "Published (4)", "current": false}
+        ],
         "approvalstate": "Teacher approval is required.",
         "cansettings": true,
         "settingsurl": "#",
@@ -48,6 +52,9 @@
                 "caption": "My vegetable garden",
                 "hascaption": true,
                 "edited": true,
+                "returned": false,
+                "feedback": "",
+                "hasfeedback": false,
                 "candelete": true,
                 "deleteurl": "#"
             }
@@ -57,8 +64,9 @@
 <div class="mod-photogallery-moderation" data-region="photogallery">
     <div class="mod-photogallery-toolbar">
         <nav class="mod-photogallery-segmented" aria-label="{{#str}} moderationstatus, mod_photogallery {{/str}}">
-            <a href="{{pendingurl}}" {{#ispending}}aria-current="page"{{/ispending}}>{{pendinglabel}}</a>
-            <a href="{{publishedurl}}" {{^ispending}}aria-current="page"{{/ispending}}>{{publishedlabel}}</a>
+            {{#tabs}}
+                <a href="{{url}}" {{#current}}aria-current="page"{{/current}}>{{label}}</a>
+            {{/tabs}}
         </nav>
         <p class="mod-photogallery-toolbar-note">
             {{approvalstate}}
@@ -102,13 +110,33 @@
                     {{#edited}}
                         <span class="mod-photogallery-flag">{{#str}} editedafterapproval, mod_photogallery {{/str}}</span>
                     {{/edited}}
+                    {{#hasfeedback}}
+                        <div class="mod-photogallery-feedback">
+                            <strong>{{#str}} feedbacksent, mod_photogallery {{/str}}</strong>
+                            <p>{{feedback}}</p>
+                        </div>
+                    {{/hasfeedback}}
+                    {{#canreturn}}
+                        <details class="mod-photogallery-return">
+                            <summary>{{#str}} returntoauthor, mod_photogallery {{/str}}</summary>
+                            <label for="mod-photogallery-feedback-{{id}}">
+                                {{#str}} feedbackfor, mod_photogallery, {{authorname}} {{/str}}
+                            </label>
+                            <textarea id="mod-photogallery-feedback-{{id}}" name="feedback[{{id}}]"
+                                      class="form-control" rows="3" maxlength="{{feedbackmax}}"></textarea>
+                            <p class="mod-photogallery-meta">{{#str}} feedbackhelp, mod_photogallery {{/str}}</p>
+                            <button type="submit" name="return" value="{{id}}" class="btn btn-outline-secondary">
+                                {{#str}} sendback, mod_photogallery {{/str}}<span class="visually-hidden"> {{authorname}}</span>
+                            </button>
+                        </details>
+                    {{/canreturn}}
                 </div>
                 <div class="mod-photogallery-queue-actions">
-                    {{#ispending}}
+                    {{#canapprove}}
                         <button type="submit" name="approve" value="{{id}}" class="btn btn-primary">
                             {{#str}} approve, mod_photogallery {{/str}}<span class="visually-hidden"> {{authorname}}</span>
                         </button>
-                    {{/ispending}}
+                    {{/canapprove}}
                     {{#candelete}}
                         <a href="{{deleteurl}}" class="btn btn-outline-danger">
                             {{#str}} delete {{/str}}<span class="visually-hidden"> {{authorname}}</span>

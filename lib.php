@@ -36,6 +36,7 @@ function photogallery_supports(string $feature): bool|int|string|null {
         FEATURE_MOD_INTRO => true,
         FEATURE_SHOW_DESCRIPTION => true,
         FEATURE_COMPLETION_TRACKS_VIEWS => true,
+        FEATURE_COMPLETION_HAS_RULES => true,
         FEATURE_GRADE_HAS_GRADE => false,
         FEATURE_GRADE_OUTCOMES => false,
         FEATURE_BACKUP_MOODLE2 => true,
@@ -1232,7 +1233,8 @@ function photogallery_get_coursemodule_info($cm) {
     $photogallery = $DB->get_record(
         'photogallery',
         ['id' => $cm->instance],
-        'id, course, name, intro, introformat, previewcount, allowsubmissions, maxpersubmitter, requireapproval'
+        'id, course, name, intro, introformat, previewcount, allowsubmissions, maxpersubmitter, requireapproval, '
+            . 'completionsubmissions'
     );
 
     if (!$photogallery) {
@@ -1243,7 +1245,7 @@ function photogallery_get_coursemodule_info($cm) {
 
     $cminfo->name = $photogallery->name;
 
-    $cminfo->customdata = (object) [
+    $cminfo->customdata = [
         'id' => (int) $photogallery->id,
         'course' => (int) $photogallery->course,
         'name' => (string) $photogallery->name,
@@ -1255,7 +1257,38 @@ function photogallery_get_coursemodule_info($cm) {
         'requireapproval' => (int) $photogallery->requireapproval,
     ];
 
+    // Completion rules are read by the completion API from this key, and only
+    // count when completion is automatic.
+    if ($cm->completion == COMPLETION_TRACKING_AUTOMATIC) {
+        $cminfo->customdata['customcompletionrules'] = [
+            'completionsubmissions' => (int) $photogallery->completionsubmissions,
+        ];
+    }
+
     return $cminfo;
+}
+
+/**
+ * Describes the active custom completion rules of an activity.
+ *
+ * @param cm_info|stdClass $cm Course module with completion and customdata.
+ * @return string[]
+ */
+function mod_photogallery_get_completion_active_rule_descriptions($cm): array {
+    if (
+        empty($cm->customdata['customcompletionrules'])
+        || $cm->completion != COMPLETION_TRACKING_AUTOMATIC
+    ) {
+        return [];
+    }
+
+    $descriptions = [];
+    $required = (int) ($cm->customdata['customcompletionrules']['completionsubmissions'] ?? 0);
+    if ($required > 0) {
+        $descriptions[] = get_string('completiondetail:submissions', 'mod_photogallery', $required);
+    }
+
+    return $descriptions;
 }
 
 /**

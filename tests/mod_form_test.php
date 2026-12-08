@@ -83,6 +83,65 @@ final class mod_form_test extends \advanced_testcase {
     }
 
     /**
+     * The photo completion rule needs student photos and a reachable number.
+     *
+     * @param int $allow Whether student photos are allowed.
+     * @param int $limit Photos each student may add.
+     * @param int $required Photos needed for completion.
+     * @param string|null $error Expected error string, or null when valid.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('completionsubmissions_provider')]
+    public function test_completionsubmissions_validation(int $allow, int $limit, int $required, ?string $error): void {
+        [$form] = $this->create_form();
+        $data = $this->base_data();
+        $data['allowsubmissions'] = $allow;
+        $data['maxpersubmitter'] = $limit;
+        $data['completion'] = COMPLETION_TRACKING_AUTOMATIC;
+        $data['completionsubmissionsenabled'] = 1;
+        $data['completionsubmissions'] = $required;
+
+        $errors = $form->validation($data, []);
+
+        if ($error === null) {
+            $this->assertArrayNotHasKey('completionsubmissionsgroup', $errors);
+        } else {
+            $this->assertSame(get_string($error, 'mod_photogallery'), $errors['completionsubmissionsgroup']);
+        }
+        $this->assertTrue($form->completion_rule_enabled($data));
+    }
+
+    /**
+     * Values for the completion rule validation.
+     *
+     * @return array
+     */
+    public static function completionsubmissions_provider(): array {
+        return [
+            'valid' => [1, 2, 2, null],
+            'photos off' => [0, 2, 1, 'completionsubmissionsneedsubmissions'],
+            'more than the limit' => [1, 1, 2, 'completionsubmissionstoomany'],
+        ];
+    }
+
+    /**
+     * Turning the rule off stores zero.
+     */
+    public function test_completionsubmissions_postprocessing(): void {
+        [$form] = $this->create_form();
+        $data = (object) [
+            'completionunlocked' => 1,
+            'completion' => COMPLETION_TRACKING_AUTOMATIC,
+            'completionsubmissionsenabled' => 0,
+            'completionsubmissions' => 2,
+        ];
+
+        $form->data_postprocessing($data);
+
+        $this->assertSame(0, $data->completionsubmissions);
+        $this->assertFalse($form->completion_rule_enabled((array) $data));
+    }
+
+    /**
      * Invalid direct images and ZIP archives are attached to their fields.
      */
     public function test_validation_maps_invalid_media_to_form_fields(): void {

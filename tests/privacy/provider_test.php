@@ -127,6 +127,21 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
     }
 
     /**
+     * The teacher comment on a returned photo is part of the author's data.
+     */
+    public function test_export_returned_photo(): void {
+        $cm = get_fast_modinfo($this->context->get_course_context()->instanceid)->get_cm($this->context->instanceid);
+        submission_manager::return_to_author($this->anaphoto, $cm, 'Please crop it.');
+
+        $this->export_context_data_for_user((int) $this->ana->id, $this->context, 'mod_photogallery');
+        $subcontext = [get_string('privacy:submissionspath', 'mod_photogallery'), $this->anaphoto->id];
+        $data = writer::with_context($this->context)->get_data($subcontext);
+
+        $this->assertSame('Please crop it.', $data->feedback);
+        $this->assertSame(get_string('privacy:statusreturned', 'mod_photogallery'), $data->status);
+    }
+
+    /**
      * Deleting one user removes only their photos and files.
      */
     public function test_delete_data_for_user(): void {

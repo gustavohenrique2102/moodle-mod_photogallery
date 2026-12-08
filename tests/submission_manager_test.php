@@ -286,7 +286,7 @@ final class submission_manager_test extends \advanced_testcase {
      * Who sees which student photo, for every group mode.
      *
      * @param int $groupmode Activity group mode.
-     * @param string $viewer owner, peer, othergroup or teacher.
+     * @param string $viewer owner, peer, othergroup, teacher (group B, no access to all groups) or editor.
      * @param bool $published Whether the photo is published.
      * @param bool $visible Expected visibility.
      */
@@ -298,6 +298,7 @@ final class submission_manager_test extends \advanced_testcase {
             'peer' => $this->getDataGenerator()->create_and_enrol($this->course, 'student'),
             'othergroup' => $this->getDataGenerator()->create_and_enrol($this->course, 'student'),
             'teacher' => $this->getDataGenerator()->create_and_enrol($this->course, 'teacher'),
+            'editor' => $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher'),
         ];
         $groupa = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
         $groupb = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
@@ -331,7 +332,9 @@ final class submission_manager_test extends \advanced_testcase {
         foreach (['nogroups' => NOGROUPS, 'separate' => SEPARATEGROUPS, 'visible' => VISIBLEGROUPS] as $name => $mode) {
             $cases["{$name} owner pending"] = [$mode, 'owner', false, true];
             $cases["{$name} peer pending"] = [$mode, 'peer', false, false];
-            $cases["{$name} teacher pending"] = [$mode, 'teacher', false, true];
+            // A teacher who cannot access all groups follows separate groups, like everyone.
+            $cases["{$name} teacher pending"] = [$mode, 'teacher', false, $mode != SEPARATEGROUPS];
+            $cases["{$name} editing teacher pending"] = [$mode, 'editor', false, true];
             $cases["{$name} peer published"] = [$mode, 'peer', true, true];
             $cases["{$name} other group published"] = [$mode, 'othergroup', true, $mode != SEPARATEGROUPS];
         }

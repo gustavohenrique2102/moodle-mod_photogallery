@@ -62,6 +62,7 @@ final class pluginfile_test extends \advanced_testcase {
             'peer' => $generator->create_and_enrol($course, 'student'),
             'othergroup' => $generator->create_and_enrol($course, 'student'),
             'moderator' => $generator->create_and_enrol($course, 'teacher'),
+            'editor' => $generator->create_and_enrol($course, 'editingteacher'),
             'outsider' => $generator->create_user(),
         ];
         foreach (['owner' => $groupa, 'peer' => $groupa, 'othergroup' => $groupb, 'moderator' => $groupb] as $key => $group) {
@@ -99,7 +100,9 @@ final class pluginfile_test extends \advanced_testcase {
         return [
             'owner pending' => ['owner', false, true],
             'peer pending' => ['peer', false, false],
-            'moderator pending' => ['moderator', false, true],
+            // The moderator is in the other group and cannot access all groups.
+            'moderator other group pending' => ['moderator', false, false],
+            'editing teacher pending' => ['editor', false, true],
             'peer published' => ['peer', true, true],
             'other group published' => ['othergroup', true, false],
             'not enrolled published' => ['outsider', true, false],

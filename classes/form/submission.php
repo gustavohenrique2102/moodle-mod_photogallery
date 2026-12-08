@@ -101,19 +101,24 @@ class submission extends \moodleform {
             $mform->setType('groupid', PARAM_INT);
         }
 
-        if (!empty($gallery->requireapproval)) {
-            $mform->addElement(
-                'static',
-                'approvalnotice',
-                '',
-                get_string($isnew ? 'submissionapprovalnotice' : 'submissionreapprovalnotice', 'mod_photogallery')
-            );
+        if (!empty($this->_customdata['returned'])) {
+            // The photo is already hidden; say what sending it again does.
+            $notice = empty($gallery->requireapproval) ? 'submissionresendnotice' : 'submissionresendapprovalnotice';
+        } else if (!empty($gallery->requireapproval)) {
+            $notice = $isnew ? 'submissionapprovalnotice' : 'submissionreapprovalnotice';
+        } else {
+            $notice = null;
+        }
+        if ($notice !== null) {
+            $mform->addElement('static', 'approvalnotice', '', get_string($notice, 'mod_photogallery'));
         }
 
-        $this->add_action_buttons(
-            true,
-            get_string($isnew ? 'submitphoto' : 'savechanges', $isnew ? 'mod_photogallery' : 'core')
-        );
+        if (!empty($this->_customdata['returned'])) {
+            $submitlabel = get_string('sendagain', 'mod_photogallery');
+        } else {
+            $submitlabel = get_string($isnew ? 'submitphoto' : 'savechanges', $isnew ? 'mod_photogallery' : 'core');
+        }
+        $this->add_action_buttons(true, $submitlabel);
     }
 
     /**

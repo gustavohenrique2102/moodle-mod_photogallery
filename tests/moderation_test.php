@@ -64,7 +64,13 @@ final class moderation_test extends \advanced_testcase {
         $this->setUser($teacher);
         $cm = get_fast_modinfo($course)->get_cm($instance->cmid);
         $output = $PAGE->get_renderer('core');
-        $renderable = new moderation($gallery, $cm->context, [$submission->id => $submission], 'pending', 1, 0);
+        $renderable = new moderation(
+            $gallery,
+            $cm->context,
+            [$submission->id => $submission],
+            'pending',
+            ['pending' => 1, 'published' => 0, 'returned' => 0]
+        );
         $data = $renderable->export_for_template($output);
 
         $this->assertTrue($data->ispending);
@@ -87,5 +93,56 @@ final class moderation_test extends \advanced_testcase {
         $this->assertStringContainsString(get_string('pendingcount', 'mod_photogallery', 1), manage_nav::render($cm, 'moderate'));
 
         $this->assertSame(submission_manager::STATUS_PENDING, (int) $submission->status);
+    }
+
+    /**
+     * Returned photos show the comment, can be approved and are not returned twice.
+     */
+    public function test_returned_tab(): void {
+        global $DB, $PAGE;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $instance = $this->getDataGenerator()->create_module('photogallery', [
+            'course' => $course->id,
+            'allowsubmissions' => 1,
+            'requireapproval' => 1,
+        ]);
+        $gallery = $DB->get_record('photogallery', ['id' => $instance->id]);
+        $cm = get_fast_modinfo($course)->get_cm($instance->cmid);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $submission = $this->getDataGenerator()->get_plugin_generator('mod_photogallery')->create_submission([
+            'photogalleryid' => $gallery->id,
+            'userid' => $student->id,
+        ]);
+        submission_manager::return_to_author($submission, $cm, "Too dark.\nTry outside.");
+        $submission = $DB->get_record('photogallery_submission', ['id' => $submission->id]);
+
+        $output = $PAGE->get_renderer('core');
+        $renderable = new moderation(
+            $gallery,
+            $cm->context,
+            [$submission->id => $submission],
+            'returned',
+            ['pending' => 0, 'published' => 0, 'returned' => 1]
+        );
+        $data = $renderable->export_for_template($output);
+
+        $this->assertTrue($data->isreturned);
+        $this->assertTrue($data->canapprove);
+        $this->assertFalse($data->canreturn);
+        $this->assertCount(3, $data->tabs);
+        $this->assertTrue($data->tabs[2]->current);
+        $this->assertTrue($data->items[0]->returned);
+        $this->assertSame("Too dark.\nTry outside.", $data->items[0]->feedback);
+
+        $html = $output->render($renderable);
+        $this->assertStringContainsString('name="approve" value="' . $submission->id . '"', $html);
+        $this->assertStringNotContainsString('name="return"', $html);
+
+        // Without returned photos the tab is hidden, and the return panel is offered.
+        $pending = new moderation($gallery, $cm->context, [], 'pending', ['pending' => 0, 'published' => 0, 'returned' => 0]);
+        $this->assertCount(2, $pending->export_for_template($output)->tabs);
     }
 }

@@ -34,7 +34,8 @@
              "isstudent": false},
             {"url": "https://example.com/me.jpg", "thumbnailurl": "https://example.com/me-thumb.jpg",
              "alt": "Photo by Ana", "filename": "me.jpg", "caption": "Me and my guitar", "hascaption": true,
-             "isstudent": true, "authorname": "Ana Lima", "authorpicture": "", "pending": true,
+             "isstudent": true, "authorname": "Ana Lima", "authorpicture": "", "pending": true, "returned": false,
+             "feedback": "", "hasfeedback": false,
              "canedit": true, "editurl": "#", "candelete": true, "deleteurl": "#"}
         ],
         "noimages": "No photographs have been added to this gallery."
@@ -53,7 +54,7 @@
     {{#hasimages}}
         <div class="mod-photogallery-masonry">
             {{#images}}
-                <figure class="mod-photogallery-card{{#pending}} is-pending{{/pending}}">
+                <figure class="mod-photogallery-card{{#pending}} is-pending{{/pending}}{{#returned}} is-pending is-returned{{/returned}}">
                     <a href="{{url}}"
                        class="mod-photogallery-card-photo"
                        target="_blank"
@@ -70,6 +71,9 @@
                     {{#pending}}
                         <span class="mod-photogallery-status">{{#str}} awaitingapproval, mod_photogallery {{/str}}</span>
                     {{/pending}}
+                    {{#returned}}
+                        <span class="mod-photogallery-status">{{#str}} returnedstatus, mod_photogallery {{/str}}</span>
+                    {{/returned}}
                     {{#isstudent}}
                         <figcaption>
                             <div class="mod-photogallery-author">
@@ -87,6 +91,13 @@
                                 {{/candelete}}
                             </div>
                             {{#hascaption}}<p>{{caption}}</p>{{/hascaption}}
+                            {{#hasfeedback}}
+                                <div class="mod-photogallery-feedback">
+                                    <strong>{{#str}} feedbackfromteacher, mod_photogallery {{/str}}</strong>
+                                    <p>{{feedback}}</p>
+                                    {{#canedit}}<a href="{{editurl}}">{{#str}} fixandresend, mod_photogallery {{/str}}</a>{{/canedit}}
+                                </div>
+                            {{/hasfeedback}}
                         </figcaption>
                     {{/isstudent}}
                     {{^isstudent}}

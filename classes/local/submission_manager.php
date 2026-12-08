@@ -33,6 +33,7 @@ defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/mod/photogallery/lib.php');
+require_once($CFG->libdir . '/completionlib.php');
 
 /**
  * Creates, moderates, deletes and lists student photos.
@@ -46,6 +47,12 @@ final class submission_manager {
 
     /** Visible to the class. */
     public const STATUS_PUBLISHED = 1;
+
+    /** Sent back to the author with a comment from a teacher. */
+    public const STATUS_RETURNED = 2;
+
+    /** Maximum length of the comment sent with a returned photo. */
+    public const FEEDBACK_MAX_LENGTH = 1000;
 
     /** Maximum alternative text length for student photos. */
     public const ALTTEXT_MAX_LENGTH = 255;
@@ -130,7 +137,8 @@ final class submission_manager {
     /**
      * Whether the user may delete a photo.
      *
-     * Moderators can always delete. Authors can delete while they can edit.
+     * Moderators can delete photos of the groups they see. Authors can
+     * delete while they can edit.
      *
      * @param stdClass $gallery Gallery record.
      * @param stdClass $submission Submission record.
@@ -148,8 +156,28 @@ final class submission_manager {
             return false;
         }
 
-        return has_capability('mod/photogallery:moderate', $context, $userid)
-            || self::can_edit($gallery, $submission, $context, $userid);
+        return self::can_edit($gallery, $submission, $context, $userid)
+            || self::can_moderate($submission, $context, $userid);
+    }
+
+    /**
+     * Whether the user may approve, return or delete a photo of someone else.
+     *
+     * Moderators act only on photos of the groups they can see.
+     *
+     * @param stdClass $submission Submission record.
+     * @param context_module $context Activity context.
+     * @param int $userid User ID.
+     * @return bool
+     */
+    public static function can_moderate(stdClass $submission, context_module $context, int $userid): bool {
+        if (!has_capability('mod/photogallery:moderate', $context, $userid)) {
+            return false;
+        }
+
+        $cm = get_fast_modinfo($context->get_course_context()->instanceid, $userid)->get_cm($context->instanceid);
+
+        return self::can_view($submission, $cm, $userid);
     }
 
     /**
@@ -231,6 +259,7 @@ final class submission_manager {
                 'alttext' => self::clean_alttext($alttext),
                 'status' => empty($gallery->requireapproval) ? self::STATUS_PUBLISHED : self::STATUS_PENDING,
                 'approvedonce' => 0,
+                'feedback' => null,
                 'timecreated' => $now,
                 'timemodified' => $now,
             ];
@@ -243,6 +272,10 @@ final class submission_manager {
         }
 
         self::trigger('submission_created', $submission, $context);
+        if ((int) $submission->status === self::STATUS_PENDING) {
+            notifier::submission_pending($submission, $cm);
+        }
+        self::update_completion($cm, $userid);
 
         return $submission;
     }
@@ -294,7 +327,9 @@ final class submission_manager {
 
             $caption = self::clean_caption($caption);
             $alttext = self::clean_alttext($alttext);
+            $wasreturned = (int) $current->status === self::STATUS_RETURNED;
             $changed = $replacephoto
+                || $wasreturned
                 || $caption !== (string) $current->caption
                 || $alttext !== (string) $current->alttext;
 
@@ -302,10 +337,15 @@ final class submission_manager {
                 return $current;
             }
 
+            $previousstatus = (int) $current->status;
             $current->caption = $caption;
             $current->alttext = $alttext;
             $current->timemodified = time();
-            if (!empty($gallery->requireapproval) && (int) $current->status === self::STATUS_PUBLISHED) {
+            if ($wasreturned) {
+                // Sending a returned photo again answers the teacher's comment.
+                $current->status = empty($gallery->requireapproval) ? self::STATUS_PUBLISHED : self::STATUS_PENDING;
+                $current->feedback = null;
+            } else if (!empty($gallery->requireapproval) && $previousstatus === self::STATUS_PUBLISHED) {
                 $current->status = self::STATUS_PENDING;
                 $current->approvedonce = 1;
             }
@@ -320,6 +360,10 @@ final class submission_manager {
         }
 
         self::trigger('submission_updated', $current, $context);
+        if ((int) $current->status === self::STATUS_PENDING && $previousstatus !== self::STATUS_PENDING) {
+            notifier::submission_pending($current, $cm);
+        }
+        self::update_completion($cm, (int) $current->userid);
 
         return $current;
     }
@@ -339,9 +383,53 @@ final class submission_manager {
         }
 
         $submission->status = self::STATUS_PUBLISHED;
-        $DB->set_field('photogallery_submission', 'status', self::STATUS_PUBLISHED, ['id' => $submission->id]);
+        $submission->feedback = null;
+        $DB->update_record('photogallery_submission', (object) [
+            'id' => $submission->id,
+            'status' => self::STATUS_PUBLISHED,
+            'feedback' => null,
+        ]);
 
         self::trigger('submission_approved', $submission, context_module::instance($cm->id));
+        notifier::submission_approved($submission, $cm);
+        self::update_completion($cm, (int) $submission->userid);
+    }
+
+    /**
+     * Sends a photo back to its author with a comment.
+     *
+     * The photo leaves the class view until the author sends it again.
+     *
+     * @param stdClass $submission Submission record.
+     * @param \cm_info $cm Course module.
+     * @param string $feedback Comment for the author.
+     * @return void
+     */
+    public static function return_to_author(stdClass $submission, \cm_info $cm, string $feedback): void {
+        global $DB;
+
+        $feedback = trim(clean_param($feedback, PARAM_TEXT));
+        if ($feedback === '') {
+            throw new moodle_exception('feedbackrequired', 'mod_photogallery');
+        }
+        if (\core_text::strlen($feedback) > self::FEEDBACK_MAX_LENGTH) {
+            throw new moodle_exception('feedbacktoolong', 'mod_photogallery', '', self::FEEDBACK_MAX_LENGTH);
+        }
+        if ((int) $submission->photogalleryid !== (int) $cm->instance) {
+            throw new moodle_exception('invalidsubmission', 'mod_photogallery');
+        }
+
+        $submission->status = self::STATUS_RETURNED;
+        $submission->feedback = $feedback;
+        $DB->update_record('photogallery_submission', (object) [
+            'id' => $submission->id,
+            'status' => self::STATUS_RETURNED,
+            'feedback' => $feedback,
+        ]);
+
+        self::trigger('submission_returned', $submission, context_module::instance($cm->id));
+        notifier::submission_returned($submission, $cm);
+        self::update_completion($cm, (int) $submission->userid);
     }
 
     /**
@@ -359,6 +447,7 @@ final class submission_manager {
         $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
 
         self::trigger('submission_deleted', $submission, $context);
+        self::update_completion($cm, (int) $submission->userid);
     }
 
     /**
@@ -393,8 +482,9 @@ final class submission_manager {
     /**
      * Returns the student photos a user may see, newest first.
      *
-     * Moderators see every photo, pending ones included. Other users see
-     * published photos of the groups they can access and all of their own.
+     * Moderators also see photos that are not published. Everyone follows
+     * the groups: in separate groups, users who cannot access all groups see
+     * only photos of their own groups, photos without a group and their own.
      *
      * @param stdClass $gallery Gallery record.
      * @param \cm_info $cm Course module.
@@ -418,18 +508,18 @@ final class submission_manager {
             $where[] = '(s.status = :published OR s.userid = :owner)';
             $params['published'] = self::STATUS_PUBLISHED;
             $params['owner'] = $userid;
+        }
 
-            $allowedgroups = self::get_restricted_groups($cm, $userid);
-            if ($allowedgroups !== null) {
-                [$insql, $inparams] = $DB->get_in_or_equal(
-                    array_merge([0], $allowedgroups),
-                    SQL_PARAMS_NAMED,
-                    'grp'
-                );
-                $where[] = "(s.groupid {$insql} OR s.userid = :owner2)";
-                $params += $inparams;
-                $params['owner2'] = $userid;
-            }
+        $allowedgroups = self::get_restricted_groups($cm, $userid);
+        if ($allowedgroups !== null) {
+            [$insql, $inparams] = $DB->get_in_or_equal(
+                array_merge([0], $allowedgroups),
+                SQL_PARAMS_NAMED,
+                'grp'
+            );
+            $where[] = "(s.groupid {$insql} OR s.userid = :owner2)";
+            $params += $inparams;
+            $params['owner2'] = $userid;
         }
 
         if ($groupfilter > 0 && groups_get_activity_groupmode($cm) != NOGROUPS) {
@@ -444,6 +534,22 @@ final class submission_manager {
            ORDER BY s.timecreated DESC, s.id DESC',
             $params
         );
+    }
+
+    /**
+     * Counts the photos waiting for approval that a moderator can see.
+     *
+     * @param \cm_info $cm Course module.
+     * @param int $userid Moderator ID.
+     * @return int
+     */
+    public static function count_pending_for_moderator(\cm_info $cm, int $userid): int {
+        $pending = array_filter(
+            self::get_visible((object) ['id' => (int) $cm->instance], $cm, $userid),
+            static fn(stdClass $s): bool => (int) $s->status === self::STATUS_PENDING
+        );
+
+        return count($pending);
     }
 
     /**
@@ -463,10 +569,10 @@ final class submission_manager {
         if ((int) $submission->userid === $userid && $userid > 0) {
             return true;
         }
-        if (has_capability('mod/photogallery:moderate', $context, $userid)) {
-            return true;
-        }
-        if ((int) $submission->status !== self::STATUS_PUBLISHED) {
+        if (
+            (int) $submission->status !== self::STATUS_PUBLISHED
+            && !has_capability('mod/photogallery:moderate', $context, $userid)
+        ) {
             return false;
         }
 
@@ -693,6 +799,41 @@ final class submission_manager {
         }
 
         return $alttext;
+    }
+
+    /**
+     * Counts the published photos of one student, for activity completion.
+     *
+     * @param int $galleryid Gallery instance ID.
+     * @param int $userid Student ID.
+     * @return int
+     */
+    public static function count_published_for_user(int $galleryid, int $userid): int {
+        global $DB;
+
+        return $DB->count_records('photogallery_submission', [
+            'photogalleryid' => $galleryid,
+            'userid' => $userid,
+            'status' => self::STATUS_PUBLISHED,
+        ]);
+    }
+
+    /**
+     * Recalculates the completion state of a student after a change.
+     *
+     * @param \cm_info $cm Course module.
+     * @param int $userid Student ID.
+     * @return void
+     */
+    private static function update_completion(\cm_info $cm, int $userid): void {
+        if (empty($cm->customdata['customcompletionrules']['completionsubmissions'])) {
+            return;
+        }
+
+        $completion = new \completion_info($cm->get_course());
+        if ($completion->is_enabled($cm) == COMPLETION_TRACKING_AUTOMATIC) {
+            $completion->update_state($cm, COMPLETION_UNKNOWN, $userid);
+        }
     }
 
     /**

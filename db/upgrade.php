@@ -313,5 +313,32 @@ function xmldb_photogallery_upgrade(
         upgrade_mod_savepoint(true, 2026120800, 'photogallery');
     }
 
+    if ($oldversion < 2026120900) {
+        // Completion rule: published photos each student needs.
+        $table = new xmldb_table('photogallery');
+        $field = new xmldb_field(
+            'completionsubmissions',
+            XMLDB_TYPE_INTEGER,
+            '2',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            '0',
+            'requireapproval'
+        );
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Comment shown to the student when a teacher returns a photo.
+        $table = new xmldb_table('photogallery_submission');
+        $field = new xmldb_field('feedback', XMLDB_TYPE_TEXT, null, null, null, null, null, 'approvedonce');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026120900, 'photogallery');
+    }
+
     return true;
 }

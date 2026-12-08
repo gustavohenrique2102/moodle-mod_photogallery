@@ -136,6 +136,11 @@ final class item_builder {
             $alttext = text_formatter::plain((string) $submission->alttext, $context);
 
             $canedit = submission_manager::can_edit($gallery, $submission, $context, $viewerid);
+            $isreturned = (int) $submission->status === submission_manager::STATUS_RETURNED;
+            $feedback = $isreturned && ((int) $submission->userid === $viewerid
+                || has_capability('mod/photogallery:moderate', $context, $viewerid))
+                ? text_formatter::plain((string) $submission->feedback, $context)
+                : '';
             $candelete = submission_manager::can_delete($gallery, $submission, $context, $viewerid);
 
             $items[] = (object) [
@@ -157,6 +162,9 @@ final class item_builder {
                     : '',
                 'timelabel' => userdate((int) $submission->timemodified, get_string('strftimedatetimeshort', 'langconfig')),
                 'pending' => (int) $submission->status === submission_manager::STATUS_PENDING,
+                'returned' => $isreturned,
+                'feedback' => $feedback,
+                'hasfeedback' => $feedback !== '',
                 'edited' => !empty($submission->approvedonce),
                 'canedit' => $canedit,
                 'editurl' => $canedit

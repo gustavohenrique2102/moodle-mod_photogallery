@@ -28,6 +28,7 @@ use core\context\module as context_module;
 use core\output\renderable;
 use core\output\renderer_base;
 use core\output\templatable;
+use mod_photogallery\local\submission_manager;
 use moodle_url;
 use stdClass;
 
@@ -41,9 +42,8 @@ final class moderation implements renderable, templatable {
      * @param stdClass $gallery Gallery record.
      * @param context_module $context Activity context.
      * @param stdClass[] $submissions Submissions to list.
-     * @param string $status pending or published.
-     * @param int $pendingcount Pending photos in the current group filter.
-     * @param int $publishedcount Published photos in the current group filter.
+     * @param string $status pending, published or returned.
+     * @param int[] $counts Photos per status in the current group filter.
      */
     public function __construct(
         /** @var stdClass Gallery record. */
@@ -54,10 +54,8 @@ final class moderation implements renderable, templatable {
         private readonly array $submissions,
         /** @var string Selected status filter. */
         private readonly string $status,
-        /** @var int Pending count. */
-        private readonly int $pendingcount,
-        /** @var int Published count. */
-        private readonly int $publishedcount
+        /** @var int[] Photos per status. */
+        private readonly array $counts
     ) {
     }
 
@@ -85,26 +83,41 @@ final class moderation implements renderable, templatable {
         }
 
         $ispending = $this->status === 'pending';
+        $isreturned = $this->status === 'returned';
+        $tabs = [];
+        foreach (['pending', 'published', 'returned'] as $status) {
+            $count = (int) ($this->counts[$status] ?? 0);
+            if ($status === 'returned' && $count === 0 && !$isreturned) {
+                // The returned list appears only when it has something.
+                continue;
+            }
+            $tabs[] = (object) [
+                'url' => (new moodle_url($baseurl, ['status' => $status]))->out(false),
+                'label' => get_string($status . 'tab', 'mod_photogallery', $count),
+                'current' => $this->status === $status,
+            ];
+        }
 
         return (object) [
             'actionurl' => $baseurl->out(false),
             'cmid' => $cmid,
             'sesskey' => sesskey(),
             'ispending' => $ispending,
+            'isreturned' => $isreturned,
+            'canreturn' => !$isreturned,
+            'canapprove' => $this->status !== 'published',
+            'feedbackmax' => submission_manager::FEEDBACK_MAX_LENGTH,
+            'tabs' => $tabs,
             'items' => $items,
             'hasitems' => !empty($items),
             'canapproveall' => $ispending && count($items) > 1,
-            'pendingurl' => (new moodle_url($baseurl, ['status' => 'pending']))->out(false),
-            'publishedurl' => (new moodle_url($baseurl, ['status' => 'published']))->out(false),
-            'pendinglabel' => get_string('pendingtab', 'mod_photogallery', $this->pendingcount),
-            'publishedlabel' => get_string('publishedtab', 'mod_photogallery', $this->publishedcount),
             'approvalstate' => get_string(
                 empty($this->gallery->requireapproval) ? 'approvalisoff' : 'approvalison',
                 'mod_photogallery'
             ),
             'settingsurl' => (new moodle_url('/course/modedit.php', ['update' => $cmid]))->out(false),
             'cansettings' => has_capability('moodle/course:manageactivities', $this->context),
-            'emptymessage' => get_string($ispending ? 'nopendingphotos' : 'nopublishedphotos', 'mod_photogallery'),
+            'emptymessage' => get_string('no' . $this->status . 'photos', 'mod_photogallery'),
         ];
     }
 }

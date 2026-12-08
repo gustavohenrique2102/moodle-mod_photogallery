@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <XMLDB PATH="mod/photogallery/db"
-       VERSION="2026120800"
+       VERSION="2026120900"
        COMMENT="XMLDB file for Moodle mod_photogallery"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd">
@@ -73,6 +73,14 @@
                        DEFAULT="0"
                        SEQUENCE="false"
                        COMMENT="Whether student photos wait for moderation"/>
+
+                <FIELD NAME="completionsubmissions"
+                       TYPE="int"
+                       LENGTH="2"
+                       NOTNULL="true"
+                       DEFAULT="0"
+                       SEQUENCE="false"
+                       COMMENT="Published photos a student needs for completion, 0 for off"/>
 
                 <FIELD NAME="timecreated"
                        TYPE="int"
@@ -197,8 +205,9 @@
                 <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Group the photo belongs to, 0 for none"/>
                 <FIELD NAME="caption" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Plain text written by the student"/>
                 <FIELD NAME="alttext" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-                <FIELD NAME="status" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 pending, 1 published"/>
+                <FIELD NAME="status" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 pending, 1 published, 2 returned"/>
                 <FIELD NAME="approvedonce" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Returned to moderation after an approval"/>
+                <FIELD NAME="feedback" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Comment from the teacher who returned the photo"/>
                 <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
                 <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
             </FIELDS>

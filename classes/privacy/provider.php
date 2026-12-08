@@ -43,6 +43,13 @@ class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\core_userlist_provider,
     \core_privacy\local\request\plugin\provider {
+    /** Export labels for each submission status. */
+    private const STATUS_STRINGS = [
+        submission_manager::STATUS_PENDING => 'privacy:statuspending',
+        submission_manager::STATUS_PUBLISHED => 'privacy:statuspublished',
+        submission_manager::STATUS_RETURNED => 'privacy:statusreturned',
+    ];
+
     /**
      * Describes the personal data stored by the plugin.
      *
@@ -56,6 +63,7 @@ class provider implements
             'caption' => 'privacy:metadata:photogallery_submission:caption',
             'alttext' => 'privacy:metadata:photogallery_submission:alttext',
             'status' => 'privacy:metadata:photogallery_submission:status',
+            'feedback' => 'privacy:metadata:photogallery_submission:feedback',
             'timecreated' => 'privacy:metadata:photogallery_submission:timecreated',
             'timemodified' => 'privacy:metadata:photogallery_submission:timemodified',
         ], 'privacy:metadata:photogallery_submission');
@@ -146,12 +154,9 @@ class provider implements
                     ->export_data($subcontext, (object) [
                         'caption' => $submission->caption,
                         'alttext' => $submission->alttext,
-                        'status' => get_string(
-                            (int) $submission->status === submission_manager::STATUS_PUBLISHED
-                                ? 'privacy:statuspublished'
-                                : 'privacy:statuspending',
-                            'mod_photogallery'
-                        ),
+                        'status' => get_string(self::STATUS_STRINGS[(int) $submission->status]
+                            ?? 'privacy:statuspending', 'mod_photogallery'),
+                        'feedback' => (string) ($submission->feedback ?? ''),
                         'timecreated' => transform::datetime($submission->timecreated),
                         'timemodified' => transform::datetime($submission->timemodified),
                     ])

@@ -146,10 +146,7 @@ if (
     has_capability('mod/photogallery:moderate', $context)
     && (!empty($photogallery->allowsubmissions) || !empty($studentitems))
 ) {
-    $pendingcount = $DB->count_records('photogallery_submission', [
-        'photogalleryid' => $photogallery->id,
-        'status' => \mod_photogallery\local\submission_manager::STATUS_PENDING,
-    ]);
+    $pendingcount = \mod_photogallery\local\submission_manager::count_pending_for_moderator($cminfo, (int) $USER->id);
     $actions[] = html_writer::link(
         new moodle_url('/mod/photogallery/moderate.php', ['id' => $cm->id]),
         get_string('classphotos', 'mod_photogallery')
@@ -157,6 +154,13 @@ if (
                 get_string('pendingcount', 'mod_photogallery', $pendingcount),
                 'badge rounded-pill bg-primary ms-1'
             ) : ''),
+        ['class' => 'btn btn-outline-secondary']
+    );
+}
+if (has_capability('mod/photogallery:downloadall', $context) && (!empty($teacheritems) || !empty($studentitems))) {
+    $actions[] = html_writer::link(
+        new moodle_url('/mod/photogallery/download.php', ['id' => $cm->id]),
+        get_string('downloadzip', 'mod_photogallery'),
         ['class' => 'btn btn-outline-secondary']
     );
 }

@@ -324,6 +324,80 @@ final class metadata_manager {
     }
 
     /**
+     * Saves a new order for the gallery photographs.
+     *
+     * The cover always stays first and is not part of the list. The list must
+     * hold every other photograph exactly once, so a page opened before a
+     * photograph was added or removed cannot save a partial order.
+     *
+     * @param int $photogalleryid Gallery instance ID.
+     * @param context_module $context Activity context.
+     * @param int[] $imageids Metadata record IDs in the new order.
+     * @return bool Whether the order changed.
+     */
+    public static function set_order(int $photogalleryid, context_module $context, array $imageids): bool {
+        global $DB;
+
+        self::reconcile_files($photogalleryid, $context, true);
+        $lock = self::acquire_lock($photogalleryid);
+
+        try {
+            $records = self::get_by_pathnamehash($photogalleryid);
+            $images = photogallery_get_display_images($context, $photogalleryid, $records);
+
+            $hascover = false;
+            $current = [];
+            $filesbyid = [];
+            foreach ($images as $image) {
+                $record = $records[$image->get_pathnamehash()] ?? null;
+                if ($image->get_filearea() === 'cover') {
+                    $hascover = true;
+                    continue;
+                }
+                if (!$record) {
+                    throw new \moodle_exception('metadataconflict', 'mod_photogallery');
+                }
+                $current[] = (int) $record->id;
+                $filesbyid[(int) $record->id] = $image;
+            }
+
+            $imageids = array_map('intval', array_values($imageids));
+            $sortedgiven = $imageids;
+            $sortedcurrent = $current;
+            sort($sortedgiven);
+            sort($sortedcurrent);
+            if ($sortedgiven !== $sortedcurrent) {
+                throw new \moodle_exception('metadataconflict', 'mod_photogallery');
+            }
+            if ($imageids === $current) {
+                return false;
+            }
+
+            $offset = $hascover ? 1 : 0;
+            $transaction = $DB->start_delegated_transaction();
+            foreach ($imageids as $index => $imageid) {
+                $DB->set_field('photogallery_image', 'sortorder', $offset + $index, ['id' => $imageid]);
+                $filesbyid[$imageid]->set_sortorder($offset + $index);
+            }
+            $DB->set_field('photogallery', 'timemodified', time(), ['id' => $photogalleryid]);
+
+            image_metadata_updated::create([
+                'objectid' => $photogalleryid,
+                'context' => $context,
+                'other' => [
+                    'imagecount' => count($images),
+                    'orderchanged' => true,
+                ],
+            ])->trigger();
+
+            $transaction->allow_commit();
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * Removes metadata records whose source files no longer exist.
      *
      * @param int $photogalleryid Gallery instance ID.

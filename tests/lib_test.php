@@ -501,7 +501,7 @@ final class lib_test extends \advanced_testcase {
         $this->assertSame(1, (int) $record->requireapproval);
 
         $cm = get_fast_modinfo($course)->get_cm($gallery->cmid);
-        $this->assertSame(3, (int) $cm->customdata->maxpersubmitter);
+        $this->assertSame(3, (int) $cm->customdata['maxpersubmitter']);
         $this->assertTrue(photogallery_supports(FEATURE_GROUPS));
         $this->assertTrue(photogallery_supports(FEATURE_GROUPINGS));
     }

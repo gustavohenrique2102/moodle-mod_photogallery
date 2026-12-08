@@ -143,6 +143,7 @@ $form = new \mod_photogallery\form\submission($pageurl, [
     'fileoptions' => $fileoptions,
     'groups' => $groups,
     'isnew' => $isnew,
+    'returned' => !$isnew && (int) $submission->status === submission_manager::STATUS_RETURNED,
     'count' => submission_manager::count_for_user((int) $gallery->id, (int) $USER->id),
 ]);
 
@@ -218,6 +219,16 @@ $PAGE->navbar->add($title);
 echo $OUTPUT->header();
 echo html_writer::start_div('mod-photogallery-submit');
 echo $OUTPUT->heading($title);
+if (!$isnew && (int) $submission->status === submission_manager::STATUS_RETURNED) {
+    // Show what the teacher asked for right above the form.
+    $feedback = \mod_photogallery\output\text_formatter::plain((string) $submission->feedback, $context);
+    echo $OUTPUT->notification(
+        html_writer::tag('strong', get_string('feedbackfromteacher', 'mod_photogallery'))
+        . html_writer::tag('p', nl2br(s($feedback)), ['class' => 'mb-0']),
+        notification::NOTIFY_WARNING,
+        false
+    );
+}
 $form->display();
 echo html_writer::end_div();
 echo $OUTPUT->footer();

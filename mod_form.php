@@ -236,6 +236,18 @@ class mod_photogallery_mod_form extends moodleform_mod {
             $errors['maxpersubmitter'] = get_string('invalidmaxpersubmitter', 'mod_photogallery');
         }
 
+        $suffix = $this->get_suffix();
+        if ($this->completion_rule_enabled($data)) {
+            $required = (int) ($data['completionsubmissions' . $suffix] ?? 0);
+            if (empty($data['allowsubmissions'])) {
+                $errors['completionsubmissionsgroup' . $suffix] =
+                    get_string('completionsubmissionsneedsubmissions', 'mod_photogallery');
+            } else if ($required < 1 || $required > (int) ($data['maxpersubmitter'] ?? 1)) {
+                $errors['completionsubmissionsgroup' . $suffix] =
+                    get_string('completionsubmissionstoomany', 'mod_photogallery');
+            }
+        }
+
         $name = trim((string) ($data['name'] ?? ''));
         if ($name === '') {
             $errors['name'] = get_string('required');
@@ -372,6 +384,13 @@ class mod_photogallery_mod_form extends moodleform_mod {
      * @param array $defaultvalues Existing activity values.
      */
     public function data_preprocessing(&$defaultvalues) {
+        $suffix = $this->get_suffix();
+        $defaultvalues['completionsubmissionsenabled' . $suffix] =
+            empty($defaultvalues['completionsubmissions' . $suffix]) ? 0 : 1;
+        if (empty($defaultvalues['completionsubmissions' . $suffix])) {
+            $defaultvalues['completionsubmissions' . $suffix] = 1;
+        }
+
         if (empty($this->current->instance)) {
             return;
         }
@@ -407,5 +426,71 @@ class mod_photogallery_mod_form extends moodleform_mod {
         );
 
         $defaultvalues['images'] = $draftitemid;
+    }
+
+    /**
+     * Adds the rule "has this many published photos".
+     *
+     * @return string[] Names of the added elements.
+     */
+    public function add_completion_rules(): array {
+        $mform = $this->_form;
+        $suffix = $this->get_suffix();
+
+        $enabledel = 'completionsubmissionsenabled' . $suffix;
+        $valueel = 'completionsubmissions' . $suffix;
+        $groupel = 'completionsubmissionsgroup' . $suffix;
+
+        $group = [
+            $mform->createElement(
+                'checkbox',
+                $enabledel,
+                '',
+                get_string('completionsubmissions', 'mod_photogallery')
+            ),
+            $mform->createElement('select', $valueel, '', [1 => 1, 2 => 2, 3 => 3]),
+        ];
+        $mform->addGroup($group, $groupel, '', ' ', false);
+        $mform->setType($valueel, PARAM_INT);
+        $mform->hideIf($valueel, $enabledel, 'notchecked');
+        $mform->addHelpButton($groupel, 'completionsubmissions', 'mod_photogallery');
+
+        return [$groupel];
+    }
+
+    /**
+     * Whether the custom completion rule is turned on.
+     *
+     * @param array $data Submitted values.
+     * @return bool
+     */
+    public function completion_rule_enabled($data): bool {
+        $suffix = $this->get_suffix();
+
+        return !empty($data['completionsubmissionsenabled' . $suffix])
+            && !empty($data['completionsubmissions' . $suffix]);
+    }
+
+    /**
+     * Stores 0 when the rule is off or completion is not automatic.
+     *
+     * @param stdClass $data Submitted values.
+     * @return void
+     */
+    public function data_postprocessing($data) {
+        parent::data_postprocessing($data);
+
+        if (empty($data->completionunlocked)) {
+            return;
+        }
+
+        $suffix = $this->get_suffix();
+        $completion = $data->{'completion' . $suffix} ?? COMPLETION_TRACKING_NONE;
+        if (
+            empty($data->{'completionsubmissionsenabled' . $suffix})
+            || $completion != COMPLETION_TRACKING_AUTOMATIC
+        ) {
+            $data->{'completionsubmissions' . $suffix} = 0;
+        }
     }
 }

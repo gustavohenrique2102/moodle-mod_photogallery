@@ -54,11 +54,13 @@ final class submission_backup_test extends \advanced_testcase {
         $this->assertSame(1, (int) $gallery->allowsubmissions);
         $this->assertSame(2, (int) $gallery->maxpersubmitter);
         $this->assertSame(1, (int) $gallery->requireapproval);
+        $this->assertSame(1, (int) $gallery->completionsubmissions);
 
         $submission = $DB->get_record('photogallery_submission', ['photogalleryid' => $gallery->id], '*', MUST_EXIST);
         $this->assertSame((int) $student->id, (int) $submission->userid);
         $this->assertSame('Hello class', $submission->caption);
-        $this->assertSame(submission_manager::STATUS_PUBLISHED, (int) $submission->status);
+        $this->assertSame(submission_manager::STATUS_RETURNED, (int) $submission->status);
+        $this->assertSame('Smile, please.', $submission->feedback);
         $newgroupid = $DB->get_field('groups', 'id', ['courseid' => $newcourseid, 'name' => $group->name]);
         $this->assertSame((int) $newgroupid, (int) $submission->groupid);
 
@@ -92,7 +94,7 @@ final class submission_backup_test extends \advanced_testcase {
     }
 
     /**
-     * Creates a course with one published student photo in a group.
+     * Creates a course with one returned student photo in a group.
      *
      * @return array{0: \stdClass, 1: \stdClass, 2: \stdClass}
      */
@@ -104,19 +106,29 @@ final class submission_backup_test extends \advanced_testcase {
         $course = $generator->create_course();
         $instance = $generator->create_module(
             'photogallery',
-            ['course' => $course->id, 'allowsubmissions' => 1, 'maxpersubmitter' => 2, 'requireapproval' => 1],
+            [
+                'course' => $course->id,
+                'allowsubmissions' => 1,
+                'maxpersubmitter' => 2,
+                'requireapproval' => 1,
+                'completionsubmissions' => 1,
+            ],
             ['groupmode' => SEPARATEGROUPS]
         );
         $student = $generator->create_and_enrol($course, 'student');
         $group = $generator->create_group(['courseid' => $course->id, 'name' => 'Class A']);
         $generator->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
-        $generator->get_plugin_generator('mod_photogallery')->create_submission([
+        $submission = $generator->get_plugin_generator('mod_photogallery')->create_submission([
             'photogalleryid' => $instance->id,
             'userid' => $student->id,
             'groupid' => $group->id,
             'caption' => 'Hello class',
-            'status' => submission_manager::STATUS_PUBLISHED,
         ]);
+        submission_manager::return_to_author(
+            $submission,
+            get_fast_modinfo($course)->get_cm($instance->cmid),
+            'Smile, please.'
+        );
 
         return [$course, $student, $group];
     }

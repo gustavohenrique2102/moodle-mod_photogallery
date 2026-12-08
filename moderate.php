@@ -32,7 +32,7 @@ global $DB, $OUTPUT, $PAGE, $USER;
 
 $id = required_param('id', PARAM_INT);
 $status = optional_param('status', 'pending', PARAM_ALPHA);
-$status = $status === 'published' ? 'published' : 'pending';
+$status = in_array($status, ['published', 'returned'], true) ? $status : 'pending';
 
 $cm = get_coursemodule_from_id('photogallery', $id, 0, false, MUST_EXIST);
 $course = get_course($cm->course);
@@ -57,7 +57,8 @@ $PAGE->set_title(
     . format_string($gallery->name, true, ['context' => $context])
 );
 
-// Approving only touches photos of this gallery that are still pending.
+// Approving only touches photos of this gallery that wait for a decision.
+// A returned photo can also be approved as it is.
 $approveid = optional_param('approve', 0, PARAM_INT);
 $approveall = optional_param('approveall', 0, PARAM_BOOL);
 if (($approveid > 0 || $approveall) && confirm_sesskey()) {
@@ -67,9 +68,12 @@ if (($approveid > 0 || $approveall) && confirm_sesskey()) {
         $submission = $DB->get_record('photogallery_submission', [
             'id' => $submissionid,
             'photogalleryid' => $gallery->id,
-            'status' => submission_manager::STATUS_PENDING,
         ]);
-        if ($submission) {
+        if (
+            $submission
+            && (int) $submission->status !== submission_manager::STATUS_PUBLISHED
+            && submission_manager::can_moderate($submission, $context, (int) $USER->id)
+        ) {
             submission_manager::approve($submission, $cminfo);
             $approved++;
         }
@@ -77,6 +81,39 @@ if (($approveid > 0 || $approveall) && confirm_sesskey()) {
     redirect(
         $pageurl,
         get_string('photosapproved', 'mod_photogallery', $approved),
+        null,
+        notification::NOTIFY_SUCCESS
+    );
+}
+
+// Returning needs a comment and works on pending or published photos.
+$returnid = optional_param('return', 0, PARAM_INT);
+if ($returnid > 0 && confirm_sesskey()) {
+    $submission = $DB->get_record('photogallery_submission', [
+        'id' => $returnid,
+        'photogalleryid' => $gallery->id,
+    ]);
+    if (
+        !$submission
+        || (int) $submission->status === submission_manager::STATUS_RETURNED
+        || !submission_manager::can_moderate($submission, $context, (int) $USER->id)
+    ) {
+        redirect($pageurl);
+    }
+
+    $feedback = (string) (optional_param_array('feedback', [], PARAM_TEXT)[$returnid] ?? '');
+    try {
+        submission_manager::return_to_author($submission, $cminfo, $feedback);
+    } catch (moodle_exception $exception) {
+        if (!in_array($exception->errorcode, ['feedbackrequired', 'feedbacktoolong'], true)) {
+            throw $exception;
+        }
+        redirect($pageurl, $exception->getMessage(), null, notification::NOTIFY_ERROR);
+    }
+
+    redirect(
+        $pageurl,
+        get_string('photoreturned', 'mod_photogallery'),
         null,
         notification::NOTIFY_SUCCESS
     );
@@ -90,18 +127,22 @@ $pending = array_filter(
     $visible,
     static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_PENDING
 );
-$published = array_diff_key($visible, $pending);
+$returned = array_filter(
+    $visible,
+    static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_RETURNED
+);
+$published = array_diff_key($visible, $pending, $returned);
 
 // The queue shows the oldest request first.
 $pending = array_reverse($pending, true);
 
+$lists = ['pending' => $pending, 'published' => $published, 'returned' => $returned];
 $renderable = new \mod_photogallery\output\moderation(
     $gallery,
     $context,
-    $status === 'pending' ? $pending : $published,
+    $lists[$status],
     $status,
-    count($pending),
-    count($published)
+    array_map('count', $lists)
 );
 
 echo $OUTPUT->header();

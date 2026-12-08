@@ -104,4 +104,18 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+
+    /*
+     * Download every photograph as a ZIP, including published student photos.
+     */
+    'mod/photogallery:downloadall' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
 ];

@@ -28,18 +28,18 @@ use core\context\module as context_module;
 use moodle_url;
 
 /**
- * Renders the "Teacher photos / Class photos" tabs.
+ * Renders the "Teacher photos / Order / Class photos" tabs.
  */
 final class manage_nav {
     /**
      * Renders the tabs the user can open, or nothing when there is only one.
      *
      * @param \cm_info $cm Course module.
-     * @param string $selected manage or moderate.
+     * @param string $selected manage, order or moderate.
      * @return string HTML.
      */
     public static function render(\cm_info $cm, string $selected): string {
-        global $DB, $OUTPUT;
+        global $DB, $OUTPUT, $USER;
 
         $context = context_module::instance($cm->id);
         $tabs = [];
@@ -50,17 +50,19 @@ final class manage_nav {
                 new moodle_url('/mod/photogallery/editmetadata.php', ['id' => $cm->id]),
                 get_string('teacherphotos', 'mod_photogallery')
             );
+            $tabs[] = new \tabobject(
+                'order',
+                new moodle_url('/mod/photogallery/order.php', ['id' => $cm->id]),
+                get_string('photoordertab', 'mod_photogallery')
+            );
         }
 
         $hassubmissions = $DB->record_exists('photogallery_submission', ['photogalleryid' => $cm->instance]);
         if (
             has_capability('mod/photogallery:moderate', $context)
-            && ($hassubmissions || !empty($cm->customdata->allowsubmissions))
+            && ($hassubmissions || !empty($cm->customdata['allowsubmissions']))
         ) {
-            $pending = $DB->count_records('photogallery_submission', [
-                'photogalleryid' => $cm->instance,
-                'status' => \mod_photogallery\local\submission_manager::STATUS_PENDING,
-            ]);
+            $pending = \mod_photogallery\local\submission_manager::count_pending_for_moderator($cm, (int) $USER->id);
             $label = get_string('classphotos', 'mod_photogallery');
             if ($pending > 0) {
                 $label .= ' ' . \html_writer::span(

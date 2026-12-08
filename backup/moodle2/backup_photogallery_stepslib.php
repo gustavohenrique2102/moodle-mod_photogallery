@@ -47,6 +47,7 @@ class backup_photogallery_activity_structure_step extends backup_activity_struct
                 'allowsubmissions',
                 'maxpersubmitter',
                 'requireapproval',
+                'completionsubmissions',
                 'timecreated',
                 'timemodified',
             ]
@@ -142,6 +143,7 @@ class backup_photogallery_activity_structure_step extends backup_activity_struct
                 'alttext',
                 'status',
                 'approvedonce',
+                'feedback',
                 'timecreated',
                 'timemodified',
             ]

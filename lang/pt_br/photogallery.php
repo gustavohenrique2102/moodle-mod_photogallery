@@ -52,6 +52,18 @@ $string['changesetting'] =
     'Alterar';
 $string['classphotos'] =
     'Fotos da turma';
+$string['completiondetail:submissions'] =
+    'Fotos publicadas: {$a}';
+$string['completionsubmissions'] =
+    'O aluno precisa ter esta quantidade de fotos publicadas';
+$string['completionsubmissions_help'] =
+    'A atividade é concluída quando o aluno tem pelo menos esta quantidade de fotos visíveis para a turma. Fotos aguardando aprovação ou devolvidas com comentário não contam.';
+$string['completionsubmissionsneedsubmissions'] =
+    'Ative "Permitir que os alunos enviem fotos" para usar esta condição.';
+$string['completionsubmissionstoomany'] =
+    'A quantidade de fotos não pode ser maior que o limite de fotos por aluno.';
+$string['coveralwaysfirst'] =
+    'Capa, sempre a primeira';
 $string['coverheading'] =
     'Imagem em destaque';
 $string['coverimage'] =
@@ -62,6 +74,8 @@ $string['deletephoto'] =
     'Apagar foto';
 $string['deletephotoconfirm'] =
     'Apagar esta foto? Não será possível desfazer.';
+$string['downloadzip'] =
+    'Baixar fotos (ZIP)';
 $string['editedafterapproval'] =
     'Alterada depois de aprovada';
 $string['editmetadata'] =
@@ -78,12 +92,26 @@ $string['eventsubmissioncreated'] =
     'Foto de aluno enviada';
 $string['eventsubmissiondeleted'] =
     'Foto de aluno apagada';
+$string['eventsubmissionreturned'] =
+    'Foto de aluno devolvida';
 $string['eventsubmissionupdated'] =
     'Foto de aluno alterada';
 $string['featuredimagefixed'] =
     'A imagem em destaque permanece na primeira posição. Para substituí-la, edite as configurações da galeria.';
 $string['featuredimageposition'] =
     'Posição 1 — imagem em destaque fixa';
+$string['feedbackfor'] =
+    'O que {$a} deve ajustar?';
+$string['feedbackfromteacher'] =
+    'Comentário do professor';
+$string['feedbackhelp'] =
+    'A foto fica escondida da turma até o aluno enviar de novo.';
+$string['feedbackrequired'] =
+    'Escreva um comentário para o aluno saber o que ajustar.';
+$string['feedbacksent'] =
+    'Comentário enviado ao aluno';
+$string['feedbacktoolong'] =
+    'O comentário pode ter no máximo {$a} caracteres.';
 $string['filterall'] =
     'Todas';
 $string['filterphotos'] =
@@ -92,6 +120,8 @@ $string['filterstudents'] =
     'Da turma';
 $string['filterteacher'] =
     'Do professor';
+$string['fixandresend'] =
+    'Ajustar e enviar de novo';
 $string['galleryareatoolarge'] =
     'As fotografias ultrapassam o limite combinado de armazenamento da galeria de {$a}.';
 $string['gallerysettings'] = 'Configurações da galeria';
@@ -117,6 +147,8 @@ $string['invalidimage'] =
     'O arquivo "{$a}" não é uma fotografia estática JPEG, PNG ou WebP válida.';
 $string['invalidmaxpersubmitter'] =
     'Escolha entre 1 e 3 fotos por aluno.';
+$string['invalidsubmission'] =
+    'Esta foto não pertence a esta galeria.';
 $string['invalidsubmissiongroup'] =
     'Escolha um dos seus grupos para esta foto.';
 $string['invalidtargetposition'] =
@@ -141,6 +173,32 @@ $string['mediaconflict'] =
     'A fotografia foi substituída enquanto estava sendo processada. Nenhuma alteração foi feita.';
 $string['medialockfailed'] =
     'A galeria está sendo atualizada por outro processo. Aguarde e tente novamente.';
+$string['messageprovider:submissionapproved'] =
+    'Sua foto foi aprovada';
+$string['messageprovider:submissionpending'] =
+    'Foto de aluno aguardando aprovação';
+$string['messageprovider:submissionreturned'] =
+    'Sua foto foi devolvida com um comentário';
+$string['messagesubmissionapprovedbody'] =
+    'Sua foto em "{$a->gallery}" ({$a->course}) já aparece para a turma.
+
+Ver a galeria: {$a->url}';
+$string['messagesubmissionapprovedsubject'] =
+    'Sua foto em {$a->gallery} foi aprovada';
+$string['messagesubmissionpendingbody'] =
+    '{$a->author} enviou uma foto para "{$a->gallery}" ({$a->course}). Ela aguarda a sua aprovação.
+
+Revisar: {$a->url}';
+$string['messagesubmissionpendingsubject'] =
+    'Nova foto para revisar em {$a->gallery}';
+$string['messagesubmissionreturnedbody'] =
+    'Um professor devolveu sua foto em "{$a->gallery}" ({$a->course}) com este comentário:
+
+{$a->feedback}
+
+Ajuste e envie de novo: {$a->url}';
+$string['messagesubmissionreturnedsubject'] =
+    'Sua foto em {$a->gallery} precisa de um ajuste';
 $string['metadataconflict'] =
     'A galeria foi alterada enquanto esta página estava aberta. Suas alterações não foram salvas. Revise os valores atuais e tente novamente.';
 $string['metadataintro'] =
@@ -167,6 +225,8 @@ $string['modulename_summary'] =
 $string['modulename_tip'] =
     'Adicione textos alternativos objetivos e legendas úteis para tornar a galeria mais acessível.';
 $string['modulenameplural'] = 'Galerias de fotos';
+$string['movephoto'] =
+    'Mover {$a}';
 $string['movephotodown'] =
     '↓ Descer';
 $string['movephotoup'] =
@@ -185,8 +245,16 @@ $string['nophotosmetadata'] =
     'A galeria ainda não possui fotografias para editar.';
 $string['nopublishedphotos'] =
     'Nenhuma foto de aluno foi publicada ainda.';
+$string['noreturnedphotos'] =
+    'Nenhuma foto aguardando ajuste dos alunos.';
 $string['opengallery'] =
     'Abrir galeria';
+$string['orderhelp'] =
+    'Arraste as fotos para a ordem que preferir. Cada mudança é salva na hora. Pelo teclado, vá até uma foto e aperte Enter para escolher o novo lugar.';
+$string['ordernotenough'] =
+    'Adicione pelo menos duas fotos para mudar a ordem.';
+$string['ordersaved'] =
+    'Nova ordem salva.';
 $string['pendingcount'] =
     '{$a} pendentes';
 $string['pendingtab'] =
@@ -200,6 +268,8 @@ $string['photocaption'] =
 $string['photocaption_help'] =
     'Texto visível que identifica ou contextualiza a fotografia. A legenda poderá ser exibida abaixo da imagem ou no visualizador ampliado.';
 $string['photogallery:addinstance'] = 'Adicionar uma nova galeria de fotos';
+$string['photogallery:downloadall'] =
+    'Baixar todas as fotos em um arquivo ZIP';
 $string['photogallery:manage'] = 'Administrar as fotografias da galeria';
 $string['photogallery:moderate'] =
     'Aprovar e apagar fotos enviadas pelos alunos';
@@ -213,8 +283,12 @@ $string['photoitem'] =
     'Fotografia {$a}';
 $string['photoorder'] =
     'Ordem da fotografia';
+$string['photoordertab'] =
+    'Ordem';
 $string['photoorderupdated'] =
     'A ordem das fotografias foi atualizada.';
+$string['photoreturned'] =
+    'A foto foi devolvida ao aluno.';
 $string['photosapproved'] =
     'Fotos aprovadas: {$a}.';
 $string['photosimported'] =
@@ -238,6 +312,8 @@ $string['privacy:metadata:photogallery_submission:alttext'] =
     'A descrição da foto para leitores de tela.';
 $string['privacy:metadata:photogallery_submission:caption'] =
     'O texto escrito pelo aluno.';
+$string['privacy:metadata:photogallery_submission:feedback'] =
+    'O comentário que um professor escreveu ao devolver a foto ao autor.';
 $string['privacy:metadata:photogallery_submission:groupid'] =
     'O grupo com o qual a foto foi compartilhada.';
 $string['privacy:metadata:photogallery_submission:status'] =
@@ -252,6 +328,8 @@ $string['privacy:statuspending'] =
     'Aguardando aprovação';
 $string['privacy:statuspublished'] =
     'Publicada';
+$string['privacy:statusreturned'] =
+    'Devolvida com comentário';
 $string['privacy:submissionspath'] =
     'Minhas fotos';
 $string['publishedtab'] =
@@ -265,10 +343,20 @@ $string['requireapproval_help'] =
     'Quando ativado, as fotos dos alunos só aparecem para a turma depois que um professor aprova. Se o aluno alterar o texto ou trocar uma foto já aprovada, ela volta a ficar oculta até nova aprovação.';
 $string['resetsubmissions'] =
     'Apagar fotos enviadas pelos alunos';
+$string['returnedstatus'] =
+    'Devolvida para ajuste';
+$string['returnedtab'] =
+    'Devolvidas ({$a})';
+$string['returntoauthor'] =
+    'Devolver ao aluno com um comentário';
 $string['savemetadata'] =
     'Salvar legendas e acessibilidade';
 $string['savephotos'] =
     'Salvar alterações nas fotos';
+$string['sendagain'] =
+    'Enviar de novo';
+$string['sendback'] =
+    'Devolver foto';
 $string['studentphotoalt'] =
     'Foto de {$a}';
 $string['submissionalttext'] =
@@ -299,6 +387,10 @@ $string['submissionphotorequired'] =
     'Envie exatamente uma foto.';
 $string['submissionreapprovalnotice'] =
     'Se você trocar a foto ou alterar o texto, ela some para a turma até um professor aprovar de novo.';
+$string['submissionresendapprovalnotice'] =
+    'Quando você enviar de novo, um professor revisa a foto antes de a turma ver.';
+$string['submissionresendnotice'] =
+    'Quando você enviar de novo, a foto volta a aparecer para a turma.';
 $string['submissionsdisabled'] =
     'Esta galeria não aceita fotos dos alunos.';
 $string['submissionssettings'] =
@@ -322,13 +414,31 @@ $string['totalphotos'] = '{$a} fotografias';
 $string['viewmorephotos'] = 'Ver mais fotos';
 $string['zipareatoolarge'] =
     'As fotografias importadas ultrapassariam o limite total de armazenamento da galeria de {$a}.';
+$string['zipcaptionsfile'] =
+    'legendas.csv';
+$string['zipcolumnalttext'] =
+    'Texto alternativo';
+$string['zipcolumnauthor'] =
+    'Autor';
+$string['zipcolumncaption'] =
+    'Legenda';
+$string['zipcolumnfile'] =
+    'Arquivo';
 $string['zipcompressionratio'] =
     'A entrada compactada "{$a}" possui uma taxa de compressão insegura.';
+$string['zipcreatefailed'] =
+    'Não foi possível criar o arquivo ZIP. Tente de novo mais tarde.';
+$string['zipfolderclass'] =
+    'turma';
+$string['zipfolderteacher'] =
+    'professor';
 $string['zipimagetoolarge'] =
     'A fotografia "{$a}" ultrapassa o limite permitido por arquivo.';
 $string['zipinvalidpath'] =
     'A entrada "{$a}" do arquivo ZIP possui um caminho inválido ou inseguro.';
 $string['zipnoimages'] =
     'O arquivo ZIP não contém fotografias compatíveis.';
+$string['zipnothing'] =
+    'Ainda não há fotos para baixar.';
 $string['ziptoomanyentries'] =
     'O arquivo ZIP contém mais de {$a} entradas.';
