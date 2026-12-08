@@ -152,6 +152,8 @@ $string['metadataupdated'] =
     'The captions and alternative text have been updated.';
 $string['metadatavaluetoolong'] =
     'This metadata value cannot contain more than {$a} characters.';
+$string['missingalttext'] =
+    'No description for screen readers';
 $string['moderationstatus'] =
     'Photo status';
 $string['modulename'] = 'Photo gallery';
@@ -218,6 +220,8 @@ $string['photosapproved'] =
     'Photos approved: {$a}.';
 $string['photosimported'] =
     '{$a} photographs were imported from the ZIP archive.';
+$string['photostrip'] =
+    'All photos';
 $string['photosupdated'] =
     'The gallery photographs have been updated.';
 $string['pluginadministration'] = 'Photo gallery administration';

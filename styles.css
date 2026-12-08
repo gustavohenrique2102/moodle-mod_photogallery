@@ -1,70 +1,393 @@
 /*
  * Photo gallery activity styles.
  *
+ * Accents use the theme primary colour; surfaces and text use the theme
+ * body variables, so light and dark modes follow the site. Only the
+ * neutral overlays on top of photos are literal colours.
+ *
  * @package mod_photogallery
  */
 
-.mod-photogallery {
-    width: 100%;
+.mod-photogallery,
+.mod-photogallery-preview,
+.mod-photogallery-moderation {
+    --mod-photogallery-radius: 6px;
+    --mod-photogallery-gap: 4px;
+    --mod-photogallery-placeholder: var(--bs-secondary-bg);
 }
 
-.mod-photogallery-grid {
+.mod-photogallery-meta {
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+}
+
+.mod-photogallery-empty {
+    margin: 0;
+    padding: 2rem 1rem;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: var(--mod-photogallery-radius);
+    color: var(--bs-secondary-color);
+    text-align: center;
+}
+
+.mod-photogallery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.mod-photogallery-page-actions {
+    justify-content: flex-end;
+    margin-bottom: 1rem;
+}
+
+.mod-photogallery-flag {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 4px;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+    font-size: 0.8125rem;
+}
+
+.mod-photogallery-author {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.mod-photogallery-author .userpicture {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+}
+
+.mod-photogallery-author strong {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/*
+ * Course page mosaic. The first tile is the cover. Each layout class sets
+ * the columns and how many rows the cover spans.
+ */
+
+.mod-photogallery-preview-intro > :last-child {
+    margin-bottom: 0;
+}
+
+.mod-photogallery-preview-intro {
+    margin-bottom: 1rem;
+}
+
+.mod-photogallery-mosaic {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(var(--mod-photogallery-cols, 4), minmax(0, 1fr));
+    grid-auto-rows: var(--mod-photogallery-row, 160px);
+    gap: var(--mod-photogallery-gap);
+    overflow: hidden;
+    border-radius: var(--mod-photogallery-radius);
 }
 
-.mod-photogallery-item {
+.mod-photogallery-tile {
     position: relative;
     display: block;
     overflow: hidden;
-    margin: 0;
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg);
-    background: var(--bs-tertiary-bg);
-    box-shadow: var(--bs-box-shadow-sm);
+    background: var(--mod-photogallery-placeholder);
 }
 
-.mod-photogallery-image {
+.mod-photogallery-tile img,
+.activity-item .activity-altcontent .mod-photogallery-tile img {
     display: block;
     width: 100%;
     height: 100%;
+    /* Moodle arredonda imagens do conteúdo da atividade; o mosaico já recorta. */
+    border-radius: 0;
     object-fit: cover;
-    transition: transform 180ms ease;
 }
 
-.mod-photogallery-item:hover .mod-photogallery-image {
-    transform: scale(1.035);
+.mod-photogallery-tile-cover {
+    grid-column: span var(--mod-photogallery-cover-cols, 2);
+    grid-row: span var(--mod-photogallery-cover-rows, 2);
 }
 
-.mod-photogallery-link:focus-visible {
+.mod-photogallery-tile:focus-visible {
     outline: 3px solid var(--bs-primary);
     outline-offset: -3px;
 }
 
-@media (max-width: 575.98px) {
-    .mod-photogallery-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.625rem;
-    }
-
-    .mod-photogallery-item {
-        border-radius: var(--bs-border-radius);
-    }
+.mod-photogallery-tile-more {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 1.625rem;
+    font-weight: 600;
 }
 
-@media (max-width: 359.98px) {
-    .mod-photogallery-grid {
-        grid-template-columns: 1fr;
+.mod-photogallery-mosaic-n1 {
+    --mod-photogallery-cols: 1;
+    --mod-photogallery-row: 320px;
+    --mod-photogallery-cover-cols: 1;
+    --mod-photogallery-cover-rows: 1;
+}
+
+.mod-photogallery-mosaic-n2 {
+    --mod-photogallery-cols: 3;
+    --mod-photogallery-cover-rows: 2;
+}
+
+.mod-photogallery-mosaic-n2 .mod-photogallery-tile:not(.mod-photogallery-tile-cover) {
+    grid-row: span 2;
+}
+
+.mod-photogallery-mosaic-n3 {
+    --mod-photogallery-cols: 3;
+}
+
+.mod-photogallery-mosaic-n4 {
+    --mod-photogallery-cols: 2;
+    --mod-photogallery-row: 124px;
+    --mod-photogallery-cover-cols: 1;
+    --mod-photogallery-cover-rows: 3;
+}
+
+.mod-photogallery-mosaic-n5 {
+    --mod-photogallery-cols: 4;
+}
+
+.mod-photogallery-mosaic-n6 {
+    --mod-photogallery-cols: 3;
+    --mod-photogallery-row: 124px;
+}
+
+.mod-photogallery-mosaic-n8 {
+    --mod-photogallery-cols: 5;
+}
+
+.mod-photogallery-mosaic-n9 {
+    --mod-photogallery-cols: 4;
+    --mod-photogallery-row: 124px;
+}
+
+.mod-photogallery-mosaic-n12 {
+    --mod-photogallery-cols: 5;
+    --mod-photogallery-row: 124px;
+}
+
+.mod-photogallery-preview-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-top: 0.875rem;
+}
+
+.mod-photogallery-preview-footer .mod-photogallery-actions {
+    margin-left: auto;
+}
+
+@media (max-width: 575.98px) {
+    .mod-photogallery-mosaic[class*="mod-photogallery-mosaic-n"] {
+        --mod-photogallery-cols: 2;
+        --mod-photogallery-row: 110px;
+        --mod-photogallery-cover-cols: 2;
+        --mod-photogallery-cover-rows: 2;
+    }
+
+    .mod-photogallery-mosaic-n1 {
+        --mod-photogallery-cols: 1;
+        --mod-photogallery-cover-cols: 1;
+    }
+
+    .mod-photogallery-mosaic .mod-photogallery-tile:not(.mod-photogallery-tile-cover) {
+        grid-row: auto;
     }
 }
 
 /*
- * Full-size lightbox.
+ * Full gallery: columns keep each photo in its own proportions.
  */
 
-.mod-photogallery-lightbox {
+.mod-photogallery-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.75rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.mod-photogallery-tabs a {
+    margin-bottom: -1px;
+    padding: 0.75rem 0;
+    border-bottom: 3px solid transparent;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+}
+
+.mod-photogallery-tabs a:hover {
+    color: var(--bs-body-color);
+}
+
+.mod-photogallery-tabs a[aria-current="page"] {
+    border-bottom-color: var(--bs-primary);
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+
+.mod-photogallery-count {
+    color: var(--bs-secondary-color);
+    font-weight: 400;
+}
+
+.mod-photogallery-masonry {
+    column-count: 4;
+    column-gap: 1.25rem;
+}
+
+.mod-photogallery-card {
+    position: relative;
+    margin: 0 0 1.25rem;
+    break-inside: avoid;
+}
+
+.mod-photogallery-card-photo {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--mod-photogallery-radius);
+    background: var(--mod-photogallery-placeholder);
+}
+
+.mod-photogallery-card-photo img {
+    display: block;
     width: 100%;
+    height: auto;
+}
+
+.mod-photogallery-card-photo:focus-visible {
+    outline: 3px solid var(--bs-primary);
+    outline-offset: 2px;
+}
+
+.mod-photogallery-card.is-pending .mod-photogallery-card-photo img {
+    opacity: 0.75;
+}
+
+.mod-photogallery-status {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.mod-photogallery-card figcaption {
+    padding-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.mod-photogallery-card figcaption p {
+    margin: 0.25rem 0 0;
+    color: var(--bs-secondary-color);
+}
+
+.mod-photogallery-card figcaption > p:first-child {
+    margin-top: 0;
+}
+
+.mod-photogallery-icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    color: var(--bs-secondary-color);
+}
+
+.mod-photogallery-author .mod-photogallery-icon-action:first-of-type {
+    margin-left: auto;
+}
+
+.mod-photogallery-icon-action .icon {
+    margin: 0;
+}
+
+.mod-photogallery-icon-action:hover,
+.mod-photogallery-icon-action:focus-visible {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+@media (max-width: 991.98px) {
+    .mod-photogallery-masonry {
+        column-count: 3;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .mod-photogallery-masonry {
+        column-count: 2;
+        column-gap: 0.75rem;
+    }
+}
+
+@media (max-width: 359.98px) {
+    .mod-photogallery-masonry {
+        column-count: 1;
+    }
+}
+
+/*
+ * Lightbox: a dark viewer inside the Moodle modal.
+ */
+
+.mod-photogallery-lightbox-modal .modal-dialog {
+    max-width: 1200px;
+}
+
+.mod-photogallery-lightbox-modal .modal-content {
+    border: 0;
+    background: #111;
+    color: #f1f3f5;
+}
+
+.mod-photogallery-lightbox-modal .modal-header {
+    border-bottom: 0;
+}
+
+.mod-photogallery-lightbox-modal .modal-title {
+    color: #f1f3f5;
+    font-size: 1rem;
+}
+
+.mod-photogallery-lightbox-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+.mod-photogallery-lightbox-modal .modal-footer {
+    display: none;
+}
+
+.mod-photogallery-lightbox {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.mod-photogallery-lightbox-figure {
+    margin: 0;
 }
 
 .mod-photogallery-lightbox-stage {
@@ -73,354 +396,255 @@
     align-items: center;
     justify-content: center;
     min-height: 280px;
-    overflow: hidden;
-    border-radius: var(--bs-border-radius-lg);
-    background: #111;
 }
 
 .mod-photogallery-lightbox-image {
     display: block;
-    width: auto;
     max-width: 100%;
-    height: auto;
-    max-height: 72vh;
+    /* Deixa espaço para o cabeçalho, a legenda e a faixa de miniaturas. */
+    max-height: calc(100vh - 360px);
+    min-height: 0;
     object-fit: contain;
 }
 
 .mod-photogallery-lightbox-control {
     position: absolute;
     top: 50%;
-    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 3rem;
-    height: 3rem;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.62);
+    background: rgba(0, 0, 0, 0.55);
     color: #fff;
-    font-size: 2.25rem;
+    font-size: 2rem;
     line-height: 1;
     transform: translateY(-50%);
-    transition:
-        background-color 150ms ease,
-        transform 150ms ease;
 }
 
 .mod-photogallery-lightbox-control:hover {
-    background: rgba(0, 0, 0, 0.84);
-    transform: translateY(-50%) scale(1.05);
+    background: rgba(0, 0, 0, 0.8);
 }
 
-.mod-photogallery-lightbox-control:focus-visible {
-    outline: 3px solid #fff;
-    outline-offset: 3px;
+.mod-photogallery-lightbox-control:focus-visible,
+.mod-photogallery-lightbox-strip button:focus-visible {
+    outline: 3px solid var(--bs-primary);
+    outline-offset: 2px;
 }
 
 .mod-photogallery-lightbox-previous {
-    left: 1rem;
+    left: 0.5rem;
 }
 
 .mod-photogallery-lightbox-next {
-    right: 1rem;
+    right: 0.5rem;
 }
 
-.mod-photogallery-lightbox-counter {
-    padding-top: 0.75rem;
-    color: var(--bs-secondary-color);
-    text-align: center;
-    font-weight: 600;
-}
-
-@media (max-width: 575.98px) {
-    .mod-photogallery-lightbox-stage {
-        min-height: 220px;
-        border-radius: var(--bs-border-radius);
-    }
-
-    .mod-photogallery-lightbox-image {
-        max-height: 65vh;
-    }
-
-    .mod-photogallery-lightbox-control {
-        width: 2.5rem;
-        height: 2.5rem;
-        font-size: 1.9rem;
-    }
-
-    .mod-photogallery-lightbox-previous {
-        left: 0.5rem;
-    }
-
-    .mod-photogallery-lightbox-next {
-        right: 0.5rem;
-    }
-}
-
-/*
- * Course page photo mosaic.
- */
-
-.mod-photogallery-preview {
-    width: 100%;
-    margin-top: 1rem;
-}
-
-.mod-photogallery-preview-intro > :last-child {
-    margin-bottom: 0;
-}
-
-.mod-photogallery-preview-grid {
+.mod-photogallery-lightbox-details {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-auto-rows: 110px;
-    gap: 0.5rem;
-    overflow: hidden;
-    border-radius: var(--bs-border-radius-lg);
-}
-
-.mod-photogallery-preview-item {
-    position: relative;
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    background: var(--bs-tertiary-bg);
-}
-
-.mod-photogallery-preview-item.position-1 {
-    grid-column: span 7;
-    grid-row: span 2;
-}
-
-.mod-photogallery-preview-item.position-2,
-.mod-photogallery-preview-item.position-3 {
-    grid-column: span 5;
-    grid-row: span 1;
-}
-
-.mod-photogallery-preview-item.position-4,
-.mod-photogallery-preview-item.position-5,
-.mod-photogallery-preview-item.position-6 {
-    grid-column: span 4;
-    grid-row: span 1;
-}
-
-.mod-photogallery-preview-item.position-7,
-.mod-photogallery-preview-item.position-8,
-.mod-photogallery-preview-item.position-9 {
-    grid-column: span 4;
-    grid-row: span 1;
-}
-
-.mod-photogallery-preview-item.position-10,
-.mod-photogallery-preview-item.position-11,
-.mod-photogallery-preview-item.position-12 {
-    grid-column: span 4;
-    grid-row: span 1;
-}
-
-.mod-photogallery-preview-image {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition:
-        transform 180ms ease,
-        filter 180ms ease;
-}
-
-.mod-photogallery-preview-item:hover
-.mod-photogallery-preview-image {
-    transform: scale(1.035);
-}
-
-.mod-photogallery-preview-item:focus-visible {
-    z-index: 2;
-    outline: 3px solid var(--bs-primary);
-    outline-offset: -3px;
-}
-
-.mod-photogallery-preview-remaining {
-    display: none;
-}
-
-.mod-photogallery-preview.is-lightbox-enhanced .mod-photogallery-preview-remaining {
-    display: flex;
-    position: absolute;
-    inset: 0;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.62);
-    color: #fff;
-    font-size: 2.2rem;
-    font-weight: 700;
-    text-align: center;
-}
-
-.mod-photogallery-preview-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 0.875rem;
-}
-
-.mod-photogallery-preview-count {
-    color: var(--bs-secondary-color);
-    font-size: 0.925rem;
-}
-
-.mod-photogallery-preview-button {
-    flex-shrink: 0;
-}
-
-@media (max-width: 767.98px) {
-    .mod-photogallery-preview-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-rows: 135px;
-    }
-
-    .mod-photogallery-preview-item.position-1 {
-        grid-column: span 2;
-        grid-row: span 2;
-    }
-
-    .mod-photogallery-preview-item.position-2,
-    .mod-photogallery-preview-item.position-3,
-    .mod-photogallery-preview-item.position-4,
-    .mod-photogallery-preview-item.position-5,
-    .mod-photogallery-preview-item.position-6,
-    .mod-photogallery-preview-item.position-7,
-    .mod-photogallery-preview-item.position-8,
-    .mod-photogallery-preview-item.position-9,
-    .mod-photogallery-preview-item.position-10,
-    .mod-photogallery-preview-item.position-11,
-    .mod-photogallery-preview-item.position-12 {
-        grid-column: span 1;
-        grid-row: span 1;
-    }
-}
-
-@media (max-width: 479.98px) {
-    .mod-photogallery-preview-grid {
-        grid-auto-rows: 110px;
-        gap: 0.375rem;
-    }
-
-    .mod-photogallery-preview-footer {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .mod-photogallery-preview-button {
-        width: 100%;
-    }
-
-    .mod-photogallery-preview-remaining {
-        font-size: 1.35rem;
-    }
-}
-
-
-.mod-photogallery-metadata-preview {
-    max-width: 280px;
-    padding: 0.75rem;
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg);
-    background: var(--bs-tertiary-bg);
-}
-
-.mod-photogallery-metadata-thumbnail {
-    display: block;
-    width: 100%;
-    height: 170px;
-    object-fit: cover;
-    border-radius: var(--bs-border-radius);
-}
-.mod-photogallery-caption {
-    display: block;
-    width: 100%;
-    height: 2.75rem;
-    min-width: 0;
-    padding: 0.75rem;
-    overflow: hidden;
-    background: var(--bs-body-bg);
-    color: var(--bs-body-color);
-    font-size: 0.925rem;
-    line-height: 1.25rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.mod-photogallery-lightbox-figure {
-    margin: 0;
+    gap: 0.25rem;
+    max-width: 720px;
+    margin: 0.75rem auto 0;
     text-align: center;
 }
 
 .mod-photogallery-lightbox-caption {
-    max-width: 900px;
-    margin: 1rem auto 0;
-    color: var(--bs-body-color);
-    font-size: 1rem;
-    line-height: 1.5;
-    text-align: left;
+    color: #ced4da;
+}
+
+.mod-photogallery-lightbox-counter {
+    color: #adb5bd;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.mod-photogallery-lightbox-strip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 2px;
+    scrollbar-width: thin;
+}
+
+.mod-photogallery-lightbox-strip button {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 48px;
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background: #222;
+    opacity: 0.6;
+}
+
+.mod-photogallery-lightbox-strip button[aria-current="true"] {
+    border-color: var(--bs-primary);
+    opacity: 1;
+}
+
+.mod-photogallery-lightbox-strip img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
 /*
- * Forces resized previews to completely fill their cards.
+ * Manage gallery: thumbnail beside the fields of each photo.
  */
 
-.mod-photogallery-link {
+.mod-photogallery-metadata-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.mod-photogallery-metadata-thumbnail {
     display: block;
-    width: 100%;
+    width: 220px;
+    max-width: 100%;
     aspect-ratio: 4 / 3;
+    border-radius: var(--mod-photogallery-radius, 6px);
+    background: var(--bs-secondary-bg);
+    object-fit: cover;
+}
+
+/*
+ * Moderation queue.
+ */
+
+.mod-photogallery-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.mod-photogallery-toolbar-note {
+    margin: 0;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+}
+
+.mod-photogallery-segmented {
+    display: inline-flex;
     overflow: hidden;
-    line-height: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--mod-photogallery-radius);
+}
+
+.mod-photogallery-segmented a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 0 1rem;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+}
+
+.mod-photogallery-segmented a + a {
+    border-left: 1px solid var(--bs-border-color);
+}
+
+.mod-photogallery-segmented a[aria-current="page"] {
     background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+    font-weight: 600;
 }
 
-.mod-photogallery-image {
-    display: block;
-    width: 100%;
-    height: 100%;
-    max-width: none;
-    object-fit: cover;
-    object-position: center;
+.mod-photogallery-bulk {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem 0;
 }
 
-.mod-photogallery-preview-item {
-    position: relative;
+.mod-photogallery-queue {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mod-photogallery-queue-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+    padding: 1.25rem 0;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.mod-photogallery-queue-photo {
+    flex: 0 0 200px;
     overflow: hidden;
-    line-height: 0;
+    border-radius: var(--mod-photogallery-radius);
+    background: var(--mod-photogallery-placeholder);
+    aspect-ratio: 4 / 3;
 }
 
-.mod-photogallery-preview-image {
-    position: absolute;
-    inset: 0;
+.mod-photogallery-queue-photo img {
     display: block;
     width: 100%;
     height: 100%;
-    max-width: none;
     object-fit: cover;
-    object-position: center;
+}
+
+.mod-photogallery-queue-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mod-photogallery-queue-body .userpicture {
+    width: 32px;
+    height: 32px;
+}
+
+.mod-photogallery-queue-caption {
+    margin: 0.75rem 0 0.5rem;
+}
+
+.mod-photogallery-queue-actions {
+    display: flex;
+    flex: 0 0 140px;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+@media (max-width: 767.98px) {
+    .mod-photogallery-queue-item {
+        flex-wrap: wrap;
+    }
+
+    .mod-photogallery-queue-photo {
+        flex-basis: 100%;
+    }
+
+    .mod-photogallery-queue-actions {
+        flex: 1 1 100%;
+        flex-direction: row;
+    }
+}
+
+/*
+ * Student submission page.
+ */
+
+.mod-photogallery-submit {
+    max-width: 760px;
+}
+
+.mod-photogallery-confirm-thumbnail {
+    display: block;
+    max-width: 320px;
+    border-radius: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mod-photogallery-image,
-    .mod-photogallery-preview-image,
-    .mod-photogallery-lightbox-control {
-        transition: none;
-    }
-
-    .mod-photogallery-item:hover .mod-photogallery-image,
-    .mod-photogallery-preview-item:hover
-    .mod-photogallery-preview-image {
-        transform: none;
-    }
-
-    .mod-photogallery-lightbox-control:hover {
-        transform: translateY(-50%);
+    .mod-photogallery-lightbox-strip {
+        scroll-behavior: auto;
     }
 }

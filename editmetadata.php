@@ -126,6 +126,10 @@ if (!$mform->is_submitted()) {
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('editmetadata', 'mod_photogallery'));
+echo \mod_photogallery\output\manage_nav::render(
+    get_fast_modinfo($course)->get_cm($cm->id),
+    'manage'
+);
 
 if (empty($images)) {
     echo $OUTPUT->notification(

@@ -24,6 +24,8 @@ const Selectors = {
     remainingPhotosNotice: '[data-region="remaining-photos-notice"]',
     lightboxImage: '[data-region="lightbox-image"]',
     lightboxCaption: '[data-region="lightbox-caption"]',
+    lightboxAuthor: '[data-region="lightbox-author"]',
+    lightboxThumb: '[data-action="show-image"]',
     lightboxCounter: '[data-region="lightbox-counter"]',
     previousButton: '[data-action="previous-image"]',
     nextButton: '[data-action="next-image"]',
@@ -42,6 +44,7 @@ const getLabels = async total => {
         {key: 'previousimage', component: 'mod_photogallery'},
         {key: 'nextimage', component: 'mod_photogallery'},
         {key: 'lightboxtitle', component: 'mod_photogallery'},
+        {key: 'photostrip', component: 'mod_photogallery'},
     ];
 
     for (let index = 0; index < total; index++) {
@@ -60,7 +63,8 @@ const getLabels = async total => {
         previous: strings[0],
         next: strings[1],
         title: strings[2],
-        positions: strings.slice(3),
+        strip: strings[3],
+        positions: strings.slice(4),
     };
 };
 
@@ -76,6 +80,8 @@ const getGalleryImages = gallery => Array.from(
     url: element.dataset.imageUrl || element.href,
     alt: element.dataset.imageAlt || '',
     caption: element.dataset.imageCaption || '',
+    author: element.dataset.imageAuthor || '',
+    thumb: element.querySelector('img')?.src || element.dataset.imageUrl || element.href,
     trigger: element,
 })).filter(image => image.url);
 
@@ -94,13 +100,14 @@ const enhanceTrigger = trigger => {
 /**
  * Builds the persistent lightbox DOM.
  *
- * @param {Object} image Current image.
+ * @param {Array} images Gallery images.
  * @param {number} currentIndex Current image index.
- * @param {number} total Total number of images.
  * @param {Object} labels Translated labels.
  * @returns {string}
  */
-const buildLightboxBody = (image, currentIndex, total, labels) => {
+const buildLightboxBody = (images, currentIndex, labels) => {
+    const image = images[currentIndex];
+    const total = images.length;
     const container = document.createElement('div');
     container.className = 'mod-photogallery-lightbox';
     container.dataset.region = 'photogallery-lightbox';
@@ -143,12 +150,24 @@ const buildLightboxBody = (image, currentIndex, total, labels) => {
 
     figure.append(stage);
 
-    const caption = document.createElement('figcaption');
+    const details = document.createElement('figcaption');
+    details.className = 'mod-photogallery-lightbox-details';
+
+    const author = document.createElement('strong');
+    author.className = 'mod-photogallery-lightbox-author';
+    author.dataset.region = 'lightbox-author';
+    author.textContent = image.author;
+    author.hidden = !image.author;
+    details.append(author);
+
+    const caption = document.createElement('span');
     caption.className = 'mod-photogallery-lightbox-caption';
     caption.dataset.region = 'lightbox-caption';
     caption.textContent = image.caption;
     caption.hidden = !image.caption;
-    figure.append(caption);
+    details.append(caption);
+
+    figure.append(details);
     container.append(figure);
 
     const counter = document.createElement('div');
@@ -159,6 +178,30 @@ const buildLightboxBody = (image, currentIndex, total, labels) => {
     counter.setAttribute('aria-atomic', 'true');
     counter.textContent = labels.positions[currentIndex];
     container.append(counter);
+
+    if (total > 1) {
+        const strip = document.createElement('div');
+        strip.className = 'mod-photogallery-lightbox-strip';
+        strip.setAttribute('role', 'group');
+        strip.setAttribute('aria-label', labels.strip);
+        images.forEach((item, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.action = 'show-image';
+            button.dataset.index = String(index);
+            button.setAttribute('aria-label', labels.positions[index]);
+            if (index === currentIndex) {
+                button.setAttribute('aria-current', 'true');
+            }
+            const thumb = document.createElement('img');
+            thumb.src = item.thumb;
+            thumb.alt = '';
+            thumb.loading = 'lazy';
+            button.append(thumb);
+            strip.append(button);
+        });
+        container.append(strip);
+    }
 
     return container.outerHTML;
 };
@@ -177,7 +220,7 @@ const openLightbox = async(trigger, images, initialIndex) => {
 
     const modal = await Modal.create({
         title: labels.title,
-        body: buildLightboxBody(images[currentIndex], currentIndex, images.length, labels),
+        body: buildLightboxBody(images, currentIndex, labels),
         large: true,
         isVerticallyCentered: true,
         scrollable: false,
@@ -186,8 +229,11 @@ const openLightbox = async(trigger, images, initialIndex) => {
     });
 
     const modalRoot = modal.getRoot()[0];
+    modalRoot.classList.add('mod-photogallery-lightbox-modal');
     const photo = modalRoot.querySelector(Selectors.lightboxImage);
     const caption = modalRoot.querySelector(Selectors.lightboxCaption);
+    const author = modalRoot.querySelector(Selectors.lightboxAuthor);
+    const thumbs = Array.from(modalRoot.querySelectorAll(Selectors.lightboxThumb));
     const counter = modalRoot.querySelector(Selectors.lightboxCounter);
 
     /**
@@ -203,7 +249,17 @@ const openLightbox = async(trigger, images, initialIndex) => {
         photo.alt = image.alt;
         caption.textContent = image.caption;
         caption.hidden = !image.caption;
+        author.textContent = image.author;
+        author.hidden = !image.author;
         counter.textContent = labels.positions[currentIndex];
+        thumbs.forEach((thumb, thumbindex) => {
+            if (thumbindex === currentIndex) {
+                thumb.setAttribute('aria-current', 'true');
+                thumb.scrollIntoView({block: 'nearest', inline: 'center'});
+            } else {
+                thumb.removeAttribute('aria-current');
+            }
+        });
     };
 
     modalRoot.addEventListener('click', event => {
@@ -217,6 +273,9 @@ const openLightbox = async(trigger, images, initialIndex) => {
         } else if (event.target.closest(Selectors.nextButton)) {
             event.preventDefault();
             displayImage(currentIndex + 1);
+        } else if (event.target.closest(Selectors.lightboxThumb)) {
+            event.preventDefault();
+            displayImage(parseInt(event.target.closest(Selectors.lightboxThumb).dataset.index, 10));
         }
     });
 

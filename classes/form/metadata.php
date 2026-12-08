@@ -86,6 +86,8 @@ class metadata extends \moodleform {
                     false
                 );
 
+            $missingalt = trim((string) ($record->alttext ?? '')) === '';
+
             $preview = \html_writer::div(
                 \html_writer::img(
                     $imageurl,
@@ -98,7 +100,15 @@ class metadata extends \moodleform {
                 ) .
                 \html_writer::div(
                     s($file->get_filename()),
-                    'small text-muted mt-2'
+                    'mod-photogallery-meta mt-2'
+                ) .
+                (
+                    $missingalt
+                        ? \html_writer::span(
+                            get_string('missingalttext', 'mod_photogallery'),
+                            'mod-photogallery-flag mt-2'
+                        )
+                        : ''
                 ),
                 'mod-photogallery-metadata-preview'
             );
