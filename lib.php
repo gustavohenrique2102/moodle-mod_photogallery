@@ -53,6 +53,9 @@ function photogallery_supports(string $feature): bool|int|string|null {
 function photogallery_get_filemanager_options(stdClass $course): array {
     global $CFG;
 
+    // FILE_INTERNAL é definida em repository/lib.php.
+    require_once($CFG->dirroot . '/repository/lib.php');
+
     // Limite máximo de 10 MB por imagem, respeitando os limites do
     // servidor, do site e do curso.
     $maxbytes = get_max_upload_file_size(
@@ -90,6 +93,9 @@ function photogallery_get_filemanager_options(stdClass $course): array {
  */
 function photogallery_get_zip_filepicker_options(stdClass $course): array {
     global $CFG;
+
+    // FILE_INTERNAL é definida em repository/lib.php.
+    require_once($CFG->dirroot . '/repository/lib.php');
 
     $maxbytes = get_max_upload_file_size(
         $CFG->maxbytes,
@@ -1426,6 +1432,9 @@ function photogallery_get_cover_filemanager_options(
     stdClass $course
 ): array {
     global $CFG;
+
+    // FILE_INTERNAL é definida em repository/lib.php.
+    require_once($CFG->dirroot . '/repository/lib.php');
 
     $maxbytes = get_max_upload_file_size(
         $CFG->maxbytes,
