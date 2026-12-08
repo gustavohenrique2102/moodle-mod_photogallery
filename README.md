@@ -10,9 +10,15 @@ mosaic and as a complete gallery with an accessible enlarged viewer.
 - Multiple image upload and ZIP folder import.
 - Optional featured image.
 - Course-page mosaic with 3, 4, 5, 6, 8, 9, or 12 tiles.
-- Captions, alternative text, and manual ordering in **Manage gallery**.
+- Captions and alternative text in **Manage gallery**, and drag-and-drop
+  ordering in **Manage gallery > Order** (also works with the keyboard).
 - Shared gallery: students can add their own photos with a short text.
-- Optional teacher approval for student photos.
+- Optional teacher approval for student photos, and sending a photo back to
+  the student with a comment.
+- Notifications for photos waiting for approval, approved, or sent back.
+- Completion rule: the student must have at least N published photos.
+- Download of all published photos as a ZIP file, with a spreadsheet of
+  captions.
 - Groups and groupings support for student photos.
 - Gallery page that keeps each photo's proportions, and a keyboard-accessible
   viewer with a thumbnail strip.
@@ -34,8 +40,34 @@ graded.
 - Teachers, non-editing teachers, and managers moderate in **Manage gallery >
   Class photos** (`mod/photogallery:moderate`). Students need
   `mod/photogallery:submit`.
-- In separate groups mode, students only see photos from their own groups.
-  Teacher photos are always visible to everyone who can view the activity.
+- A moderator can **send a photo back** with a comment instead of deleting
+  it. The student sees the comment, changes the photo or the text, and sends
+  it again. A photo that was sent back is hidden from the class and still
+  counts towards the student's limit.
+- Moderators get a notification when a photo waits for approval, and students
+  get one when their photo is approved or sent back. Each user can change how
+  they receive them in their notification preferences.
+- With **Completion conditions > Add photos**, the activity is complete once
+  the student has 1, 2, or 3 published photos. Photos waiting for approval or
+  sent back do not count.
+- In separate groups mode, students only see photos from their own groups,
+  and moderators without **Access all groups** only see and moderate photos
+  from their own groups. Teacher photos are always visible to everyone who
+  can view the activity.
+
+## Downloading the gallery
+
+**Download photos (ZIP)** on the gallery page
+(`mod/photogallery:downloadall`, given to teachers, non-editing teachers, and
+managers) downloads a ZIP file with:
+
+- `teacher/`: the teacher's photos, numbered in display order;
+- `class/`: published student photos, named after their author;
+- `captions.csv`: file name, author, caption, and date of each photo.
+
+Folder and column names follow the user's language. Only published photos are
+included. In separate groups mode the file follows
+the group selected on the gallery page.
 - Student photos are re-encoded before they are stored, so camera and location
   metadata are removed immediately.
 
@@ -81,8 +113,8 @@ comments, and animation metadata are discarded. Administrators should still
 keep the server image library patched and choose upload limits appropriate for
 their infrastructure.
 
-The display order is managed in **Manage gallery**, alongside captions and
-alternative text. The featured image always remains first.
+The display order is managed in **Manage gallery > Order** by dragging the
+photos, or with the keyboard. The featured image always remains first.
 
 ## Privacy
 
@@ -90,7 +122,12 @@ Teacher photos are course content and are not linked to a user. Photos added by
 students, with their text, are personal data: the plugin implements the Moodle
 Privacy API, so site administrators can export or delete them for each user
 (for example, for LGPD or GDPR requests). Course reset can also delete all
-student photos while keeping the teacher's photos.
+student photos while keeping the teacher's photos. The comment a teacher writes
+when sending a photo back is stored with the photo and included in the export.
+
+The ZIP download contains student photos and names, so it carries the same
+personal data as the gallery itself; `mod/photogallery:downloadall` is marked
+as a personal-data risk.
 
 Re-encoding removes embedded camera and location metadata, but the visible
 photograph and its caption may still contain personal information. Site
