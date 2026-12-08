@@ -44,10 +44,16 @@ $string['coverimage'] =
     'Imagem em destaque';
 $string['coverimage_help'] =
     'Esta imagem será exibida em primeiro lugar e ocupará a posição principal do mosaico. Caso nenhuma imagem seja adicionada, a primeira fotografia da galeria será usada automaticamente.';
+$string['deletephoto'] =
+    'Apagar foto';
+$string['deletephotoconfirm'] =
+    'Apagar esta foto? Não será possível desfazer.';
 $string['editmetadata'] =
     'Gerenciar galeria';
 $string['editmetadatatitle'] =
     'Gerenciar galeria: {$a}';
+$string['editphoto'] =
+    'Editar minha foto';
 $string['eventimagemetadataupdated'] =
     'Metadados da imagem atualizados';
 $string['eventsubmissionapproved'] =
@@ -193,12 +199,42 @@ $string['savemetadata'] =
     'Salvar legendas e acessibilidade';
 $string['savephotos'] =
     'Salvar alterações nas fotos';
+$string['submissionalttext'] =
+    'Descrição para leitores de tela';
+$string['submissionalttext_help'] =
+    'Descreva o que a foto mostra para quem não pode vê-la. Se ficar em branco, a foto é descrita com o seu nome.';
+$string['submissionapprovalnotice'] =
+    'Sua foto aparecerá para a turma depois que um professor aprovar.';
+$string['submissioncaption'] =
+    'Texto';
+$string['submissioncaption_help'] =
+    'Algumas palavras que aparecem com a sua foto, por exemplo quem está nela ou o que ela mostra. Até 500 caracteres.';
+$string['submissioncount'] =
+    'Você enviou {$a->count} de {$a->max} fotos.';
+$string['submissioncreated'] =
+    'Sua foto foi adicionada à galeria.';
+$string['submissiondeleted'] =
+    'A foto foi apagada.';
 $string['submissionlimitreached'] =
     'Você já enviou o número máximo de fotos permitido nesta galeria.';
+$string['submissionpending'] =
+    'Sua foto foi enviada. Ela aparecerá para a turma depois que um professor aprovar.';
+$string['submissionphoto'] =
+    'Foto';
 $string['submissionphotorequired'] =
     'Envie exatamente uma foto.';
+$string['submissionreapprovalnotice'] =
+    'Se você trocar a foto ou alterar o texto, ela some para a turma até um professor aprovar de novo.';
+$string['submissionsdisabled'] =
+    'Esta galeria não aceita fotos dos alunos.';
 $string['submissionssettings'] =
     'Contribuições dos alunos';
+$string['submissionupdated'] =
+    'Sua foto foi atualizada.';
+$string['submissionupdatedpending'] =
+    'Sua foto foi atualizada e aguarda nova aprovação.';
+$string['submitphoto'] =
+    'Enviar minha foto';
 $string['targetposition'] =
     'Nova posição';
 $string['targetposition_help'] =

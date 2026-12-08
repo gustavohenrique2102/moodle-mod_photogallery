@@ -44,10 +44,16 @@ $string['coverimage'] =
     'Featured image';
 $string['coverimage_help'] =
     'This image will be displayed first and will occupy the main position in the mosaic. If no image is added, the first photograph in the gallery will be used automatically.';
+$string['deletephoto'] =
+    'Delete photo';
+$string['deletephotoconfirm'] =
+    'Delete this photo? This cannot be undone.';
 $string['editmetadata'] =
     'Manage gallery';
 $string['editmetadatatitle'] =
     'Manage gallery: {$a}';
+$string['editphoto'] =
+    'Edit my photo';
 $string['eventimagemetadataupdated'] =
     'Image metadata updated';
 $string['eventsubmissionapproved'] =
@@ -194,12 +200,42 @@ $string['savemetadata'] =
     'Save captions and accessibility';
 $string['savephotos'] =
     'Save photo changes';
+$string['submissionalttext'] =
+    'Description for screen readers';
+$string['submissionalttext_help'] =
+    'Describe what the photo shows for people who cannot see it. If left empty, the photo is described with your name.';
+$string['submissionapprovalnotice'] =
+    'Your photo will be shown to the class after a teacher approves it.';
+$string['submissioncaption'] =
+    'Text';
+$string['submissioncaption_help'] =
+    'A few words shown with your photo, for example who is in it or what it shows. Up to 500 characters.';
+$string['submissioncount'] =
+    'You have added {$a->count} of {$a->max} photos.';
+$string['submissioncreated'] =
+    'Your photo has been added to the gallery.';
+$string['submissiondeleted'] =
+    'The photo has been deleted.';
 $string['submissionlimitreached'] =
     'You have already added the maximum number of photos allowed in this gallery.';
+$string['submissionpending'] =
+    'Your photo has been sent. It will be shown to the class after a teacher approves it.';
+$string['submissionphoto'] =
+    'Photo';
 $string['submissionphotorequired'] =
     'Add exactly one photo.';
+$string['submissionreapprovalnotice'] =
+    'If you change the photo or its text, it is hidden from the class until a teacher approves it again.';
+$string['submissionsdisabled'] =
+    'This gallery does not accept photos from students.';
 $string['submissionssettings'] =
     'Student contributions';
+$string['submissionupdated'] =
+    'Your photo has been updated.';
+$string['submissionupdatedpending'] =
+    'Your photo has been updated and is waiting for approval again.';
+$string['submitphoto'] =
+    'Add my photo';
 $string['targetposition'] =
     'New position';
 $string['targetposition_help'] =
