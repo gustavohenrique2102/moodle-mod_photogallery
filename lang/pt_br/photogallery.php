@@ -40,6 +40,8 @@ $string['approve'] =
     'Aprovar';
 $string['approveall'] =
     'Aprovar todas desta página';
+$string['awaitingapproval'] =
+    'Aguardando aprovação';
 $string['backtogallery'] =
     'Voltar para a galeria';
 $string['batchuploadinfo'] =
@@ -82,6 +84,14 @@ $string['featuredimagefixed'] =
     'A imagem em destaque permanece na primeira posição. Para substituí-la, edite as configurações da galeria.';
 $string['featuredimageposition'] =
     'Posição 1 — imagem em destaque fixa';
+$string['filterall'] =
+    'Todas';
+$string['filterphotos'] =
+    'Filtrar fotos';
+$string['filterstudents'] =
+    'Da turma';
+$string['filterteacher'] =
+    'Do professor';
 $string['galleryareatoolarge'] =
     'As fotografias ultrapassam o limite combinado de armazenamento da galeria de {$a}.';
 $string['gallerysettings'] = 'Configurações da galeria';
@@ -165,12 +175,16 @@ $string['nextimage'] = 'Próxima fotografia';
 $string['noautocompletioninline'] =
     'A conclusão baseada na visualização não pode ser usada porque esta atividade exibe as fotografias diretamente na página do curso.';
 $string['noimages'] = 'Nenhuma fotografia foi adicionada a esta galeria.';
+$string['noimagesyetsubmit'] =
+    'Ainda não há fotos. Seja o primeiro a enviar a sua.';
 $string['nopendingphotos'] =
     'Nenhuma foto aguardando aprovação.';
 $string['nophotosmetadata'] =
     'A galeria ainda não possui fotografias para editar.';
 $string['nopublishedphotos'] =
     'Nenhuma foto de aluno foi publicada ainda.';
+$string['opengallery'] =
+    'Abrir galeria';
 $string['pendingcount'] =
     '{$a} pendentes';
 $string['pendingtab'] =
@@ -269,6 +283,8 @@ $string['submissioncreated'] =
     'Sua foto foi adicionada à galeria.';
 $string['submissiondeleted'] =
     'A foto foi apagada.';
+$string['submissionlimitinfo'] =
+    'Você pode enviar até {$a->max} fotos para esta galeria. Já enviou {$a->count}.';
 $string['submissionlimitreached'] =
     'Você já enviou o número máximo de fotos permitido nesta galeria.';
 $string['submissionpending'] =

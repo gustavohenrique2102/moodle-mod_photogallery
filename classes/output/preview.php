@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Course page photo gallery preview.
+ * Course page mosaic.
  *
  * @package   mod_photogallery
  * @copyright 2026 Gustavo Soares
@@ -24,104 +24,66 @@
 
 namespace mod_photogallery\output;
 
-use core\context\module as context_module;
 use core\output\renderable;
 use core\output\renderer_base;
 use core\output\templatable;
 use moodle_url;
 use stdClass;
-use stored_file;
 
 /**
  * Prepares the photo mosaic displayed on the course page.
+ *
+ * The first photo is the large cover. The arrangement depends on how many
+ * tiles are shown, which is the largest supported layout that fits both the
+ * teacher's choice and the number of photos.
  */
 class preview implements renderable, templatable {
-    /**
-     * Gallery image files.
-     *
-     * @var stored_file[]
-     */
-    private readonly array $files;
-
-    /**
-     * All gallery files, including entries hidden from the course mosaic.
-     *
-     * @var stored_file[]
-     */
-    private readonly array $allfiles;
-
-    /**
-     * Activity module context.
-     *
-     * @var context_module
-     */
-    private readonly context_module $context;
-
-    /**
-     * Gallery name.
-     *
-     * @var string
-     */
-    private readonly string $galleryname;
-
-    /**
-     * Full gallery URL.
-     *
-     * @var moodle_url
-     */
-    private readonly moodle_url $galleryurl;
-
-    /**
-     * Total number of gallery images.
-     *
-     * @var int
-     */
-    private readonly int $totalimages;
-
-    /**
-     * Image metadata indexed by pathname hash.
-     *
-     * @var array
-     */
-    private readonly array $metadata;
-
-    /**
-     * Activity introduction.
-     *
-     * @var string
-     */
-    private readonly string $intro;
+    /** Tile counts that have a dedicated arrangement. */
+    public const LAYOUTS = [1, 2, 3, 4, 5, 6, 8, 9, 12];
 
     /**
      * Constructor.
      *
-     * @param stored_file[] $files Preview image files.
-     * @param context_module $context Activity context.
-     * @param string $galleryname Gallery name.
+     * @param stdClass[] $items Display items in order, built by item_builder.
+     * @param int $total Total number of photos, including those not built as items.
+     * @param int $previewcount Number of tiles chosen by the teacher.
      * @param moodle_url $galleryurl Full gallery URL.
-     * @param int $totalimages Total number of images.
-     * @param array $metadata Image metadata.
-     * @param string $intro Activity introduction.
-     * @param stored_file[] $allfiles All files available to the lightbox.
+     * @param string $intro Formatted activity introduction, or empty.
+     * @param moodle_url|null $submiturl Submit page URL when the user may add a photo.
      */
     public function __construct(
-        array $files,
-        context_module $context,
-        string $galleryname,
-        moodle_url $galleryurl,
-        int $totalimages,
-        array $metadata = [],
-        string $intro = '',
-        array $allfiles = []
+        /** @var stdClass[] Display items in order. */
+        private readonly array $items,
+        /** @var int Total number of photos. */
+        private readonly int $total,
+        /** @var int Number of tiles chosen by the teacher. */
+        private readonly int $previewcount,
+        /** @var moodle_url Full gallery URL. */
+        private readonly moodle_url $galleryurl,
+        /** @var string Formatted activity introduction. */
+        private readonly string $intro = '',
+        /** @var moodle_url|null Submit page URL. */
+        private readonly ?moodle_url $submiturl = null
     ) {
-        $this->files = $files;
-        $this->allfiles = $allfiles ?: $files;
-        $this->context = $context;
-        $this->galleryname = $galleryname;
-        $this->galleryurl = $galleryurl;
-        $this->totalimages = $totalimages;
-        $this->metadata = $metadata;
-        $this->intro = $intro;
+    }
+
+    /**
+     * Returns how many tiles are shown for a choice and a number of photos.
+     *
+     * @param int $previewcount Teacher's choice.
+     * @param int $total Number of photos.
+     * @return int
+     */
+    public static function tile_count(int $previewcount, int $total): int {
+        $wanted = min($previewcount, $total);
+        $count = 0;
+        foreach (self::LAYOUTS as $layout) {
+            if ($layout <= $wanted) {
+                $count = $layout;
+            }
+        }
+
+        return $count;
     }
 
     /**
@@ -131,163 +93,33 @@ class preview implements renderable, templatable {
      * @return stdClass
      */
     public function export_for_template(renderer_base $output) {
-        $data = new stdClass();
+        $shown = self::tile_count($this->previewcount, $this->total);
+        $remaining = max(0, $this->total - $shown);
 
-        $formattedname = text_formatter::plain($this->galleryname, $this->context);
-
-        $visiblecount = count($this->files);
-        $remainingcount = max(
-            0,
-            $this->totalimages - $visiblecount
-        );
-
-        $data->hasimages = $visiblecount > 0;
-        $data->images = [];
-        $data->hiddenimages = [];
-        $data->intro = $this->intro;
-        $data->hasintro = trim($this->intro) !== '';
-
-        $data->galleryurl = $this->galleryurl->out(false);
-        $data->viewmorelabel = get_string(
-            'viewmorephotos',
-            'mod_photogallery'
-        );
-
-        $data->totalphotoslabel = get_string(
-            'totalphotos',
-            'mod_photogallery',
-            $this->totalimages
-        );
-
-        $data->noimages = get_string(
-            'noimages',
-            'mod_photogallery'
-        );
-
-        $previews = \mod_photogallery\local\thumbnail_manager::queue_missing_for_mode(
-            $this->files,
-            $this->context,
-            'mosaic'
-        );
-
-        foreach ($this->files as $position => $file) {
-            $number = $position + 1;
-
-            $originalurl = moodle_url::make_pluginfile_url(
-                $file->get_contextid(),
-                $file->get_component(),
-                $file->get_filearea(),
-                $file->get_itemid(),
-                $file->get_filepath(),
-                $file->get_filename(),
-                false
-            );
-
-            $originalurl->param(
-                'oid',
-                $file->get_timemodified()
-            );
-
-            $previewfile = $previews[$file->get_contenthash()] ?? null;
-
-            $thumbnailfile = $previewfile ?? $file;
-
-            $thumbnailurl =
-                moodle_url::make_pluginfile_url(
-                    $thumbnailfile->get_contextid(),
-                    $thumbnailfile->get_component(),
-                    $thumbnailfile->get_filearea(),
-                    $thumbnailfile->get_itemid(),
-                    $thumbnailfile->get_filepath(),
-                    $thumbnailfile->get_filename(),
-                    false
-                );
-
-            $thumbnailurl->param(
-                'rev',
-                $thumbnailfile->get_timemodified()
-            );
-            $altparameters = (object) [
-                'number' => $number,
-                'gallery' => $formattedname,
-            ];
-
-            $record = $this->metadata[$file->get_pathnamehash()] ?? null;
-
-            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
-
-            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
-
-            $fallbackalt = get_string(
-                'imagealt',
-                'mod_photogallery',
-                $altparameters
-            );
-
-            $islast = $number === $visiblecount;
-
-            $data->images[] = (object) [
-                'url' => $originalurl->out(false),
-                'thumbnailurl' => $thumbnailurl->out(false),
-                'filename' => $file->get_filename(),
-                'alt' => $alttext !== '' ? $alttext : $fallbackalt,
-                'caption' => $caption,
-                'hascaption' => $caption !== '',
-                'positionclass' => 'position-' . $number,
-                'islast' => $islast,
-                'showremaining' => $islast && $remainingcount > 0,
-                'remaininglabel' => $remainingcount > 0
-                    ? get_string(
-                        'remainingphotos',
-                        'mod_photogallery',
-                        $remainingcount
-                    )
-                    : '',
-                'remainingaccessiblelabel' => $islast && $remainingcount > 0
-                    ? get_string(
-                        'remainingphotosaccessible',
-                        'mod_photogallery',
-                        $remainingcount
-                    )
-                    : '',
-            ];
+        $tiles = [];
+        foreach (array_slice($this->items, 0, $shown) as $index => $item) {
+            $islast = $index === $shown - 1;
+            $tiles[] = (object) ((array) $item + [
+                'iscover' => $index === 0,
+                'showremaining' => $islast && $remaining > 0,
+                'remaininglabel' => get_string('remainingphotos', 'mod_photogallery', $remaining),
+                'remainingaccessiblelabel' => get_string('remainingphotosaccessible', 'mod_photogallery', $remaining),
+            ]);
         }
 
-        $hiddenfiles = array_slice($this->allfiles, $visiblecount);
-
-        foreach ($hiddenfiles as $offset => $file) {
-            $number = $visiblecount + $offset + 1;
-            $originalurl = moodle_url::make_pluginfile_url(
-                $file->get_contextid(),
-                $file->get_component(),
-                $file->get_filearea(),
-                $file->get_itemid(),
-                $file->get_filepath(),
-                $file->get_filename(),
-                false
-            );
-            $originalurl->param('oid', $file->get_timemodified());
-
-            $record = $this->metadata[$file->get_pathnamehash()] ?? null;
-            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
-            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
-            $fallbackalt = get_string(
-                'imagealt',
-                'mod_photogallery',
-                (object) [
-                    'number' => $number,
-                    'gallery' => $formattedname,
-                ]
-            );
-
-            $data->hiddenimages[] = (object) [
-                'url' => $originalurl->out(false),
-                'filename' => $file->get_filename(),
-                'alt' => $alttext !== '' ? $alttext : $fallbackalt,
-                'caption' => $caption,
-            ];
-        }
-
-        return $data;
+        return (object) [
+            'hasintro' => trim($this->intro) !== '',
+            'intro' => $this->intro,
+            'hasimages' => $shown > 0,
+            'layoutclass' => 'mod-photogallery-mosaic-n' . $shown,
+            'images' => $tiles,
+            'hiddenimages' => array_values(array_slice($this->items, $shown)),
+            'totalphotoslabel' => get_string('totalphotos', 'mod_photogallery', $this->total),
+            'galleryurl' => $this->galleryurl->out(false),
+            'viewmorelabel' => get_string('opengallery', 'mod_photogallery'),
+            'cansubmit' => $this->submiturl !== null,
+            'submiturl' => $this->submiturl ? $this->submiturl->out(false) : '',
+            'noimages' => get_string($this->submiturl ? 'noimagesyetsubmit' : 'noimages', 'mod_photogallery'),
+        ];
     }
 }

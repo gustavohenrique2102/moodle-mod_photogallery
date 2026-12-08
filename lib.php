@@ -1259,7 +1259,7 @@ function photogallery_get_coursemodule_info($cm) {
  * @return void
  */
 function photogallery_cm_info_view(\cm_info $cm): void {
-    global $OUTPUT, $PAGE;
+    global $PAGE, $USER;
 
     if (!$cm->uservisible) {
         return;
@@ -1316,18 +1316,49 @@ function photogallery_cm_info_view(\cm_info $cm): void {
         (int) $photogallery->id
     );
 
-    $allimages = photogallery_get_display_images(
+    $renderer = $PAGE->get_renderer('core');
+
+    $teacherfiles = array_values(photogallery_get_display_images(
         $modulecontext,
         (int) $photogallery->id,
         $metadata
+    ));
+
+    // Published student photos fill the tiles left after the teacher photos.
+    $submissions = array_filter(
+        \mod_photogallery\local\submission_manager::get_visible($photogallery, $cm, (int) $USER->id),
+        static fn(stdClass $submission): bool =>
+            (int) $submission->status === \mod_photogallery\local\submission_manager::STATUS_PUBLISHED
     );
 
-    $allimages = array_values($allimages);
+    $total = count($teacherfiles) + count($submissions);
+    $shown = \mod_photogallery\output\preview::tile_count($previewcount, $total);
+    $teachershown = min($shown, count($teacherfiles));
 
-    $previewimages = array_slice(
-        $allimages,
-        0,
-        $previewcount
+    $items = array_merge(
+        \mod_photogallery\output\item_builder::teacher_items(
+            array_slice($teacherfiles, 0, $teachershown),
+            $modulecontext,
+            (string) $photogallery->name,
+            $metadata,
+            'mosaic'
+        ),
+        \mod_photogallery\output\item_builder::teacher_items(
+            array_slice($teacherfiles, $teachershown),
+            $modulecontext,
+            (string) $photogallery->name,
+            $metadata,
+            null,
+            $teachershown + 1
+        ),
+        \mod_photogallery\output\item_builder::student_items(
+            $submissions,
+            $photogallery,
+            $modulecontext,
+            $renderer,
+            (int) $USER->id,
+            'mosaic'
+        )
     );
 
     $intro = '';
@@ -1356,18 +1387,20 @@ function photogallery_cm_info_view(\cm_info $cm): void {
         ['id' => $cm->id]
     );
 
+    $submiturl = \mod_photogallery\local\submission_manager::can_submit($photogallery, $modulecontext, (int) $USER->id)
+        ? new moodle_url('/mod/photogallery/submit.php', ['id' => $cm->id])
+        : null;
+
     $preview = new \mod_photogallery\output\preview(
-        $previewimages,
-        $modulecontext,
-        (string) $photogallery->name,
+        $items,
+        $total,
+        $previewcount,
         $galleryurl,
-        count($allimages),
-        $metadata,
         $intro,
-        $allimages
+        $submiturl
     );
 
-    $html = $OUTPUT->render($preview);
+    $html = $renderer->render($preview);
 
     $cm->set_content($html, true);
 

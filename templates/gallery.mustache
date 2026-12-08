@@ -1,78 +1,103 @@
 {{!
     This file is part of Moodle - http://moodle.org/
 
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
     @template mod_photogallery/gallery
 
-    Full photo gallery.
-
-    Context variables required for this template:
-    * hasimages - Whether the gallery contains images.
-    * images - List of gallery images.
-    * images.url - Image URL.
-    * images.alt - Accessible alternative text.
-    * images.filename - Original filename.
-    * noimages - Message displayed when the gallery is empty.
+    Full photo gallery: masonry of teacher and student photos.
 
     Example context (json):
     {
+        "showtabs": true,
+        "tabs": [
+            {"url": "#", "label": "All", "count": 2, "current": true},
+            {"url": "#", "label": "From the teacher", "count": 1, "current": false},
+            {"url": "#", "label": "From the class", "count": 1, "current": false}
+        ],
         "hasimages": true,
         "images": [
-            {
-                "url": "https://example.com/photo.jpg",
-                "thumbnailurl": "https://example.com/photo-thumb.jpg",
-                "alt": "A mountain landscape",
-                "filename": "photo.jpg",
-                "caption": "Mountain landscape",
-                "displaylabel": "Mountain landscape"
-            }
+            {"url": "https://example.com/photo.jpg", "thumbnailurl": "https://example.com/photo-thumb.jpg",
+             "alt": "A mountain landscape", "filename": "photo.jpg", "caption": "Mountain landscape", "hascaption": true,
+             "isstudent": false},
+            {"url": "https://example.com/me.jpg", "thumbnailurl": "https://example.com/me-thumb.jpg",
+             "alt": "Photo by Ana", "filename": "me.jpg", "caption": "Me and my guitar", "hascaption": true,
+             "isstudent": true, "authorname": "Ana Lima", "authorpicture": "", "pending": true,
+             "canedit": true, "editurl": "#", "candelete": true, "deleteurl": "#"}
         ],
-        "noimages": "No images are available."
+        "noimages": "No photographs have been added to this gallery."
     }
 }}
-
 <div class="mod-photogallery" data-region="photogallery">
 
+    {{#showtabs}}
+        <nav class="mod-photogallery-tabs" aria-label="{{#str}} filterphotos, mod_photogallery {{/str}}">
+            {{#tabs}}
+                <a href="{{url}}" {{#current}}aria-current="page"{{/current}}>{{label}} <span class="mod-photogallery-count">{{count}}</span></a>
+            {{/tabs}}
+        </nav>
+    {{/showtabs}}
+
     {{#hasimages}}
-        <div class="mod-photogallery-grid">
-           {{#images}}
-                <figure class="mod-photogallery-item">
-
+        <div class="mod-photogallery-masonry">
+            {{#images}}
+                <figure class="mod-photogallery-card{{#pending}} is-pending{{/pending}}">
                     <a href="{{url}}"
-                    class="mod-photogallery-link"
-                    target="_blank"
-                    rel="noopener"
-                    data-action="open-image"
-                    data-image-url="{{url}}"
-                    data-image-alt="{{alt}}"
-                    data-image-title="{{filename}}"
-                    data-image-caption="{{caption}}">
-
-                        <img src="{{thumbnailurl}}"
-                            class="mod-photogallery-image"
-                            alt="{{alt}}"
-                            loading="lazy"
-                            decoding="async">
-
-                        <span class="visually-hidden"
-                              data-region="new-window-notice">
-                            {{#str}} opensinnewwindowbracketed, core {{/str}}
-                        </span>
+                       class="mod-photogallery-card-photo"
+                       target="_blank"
+                       rel="noopener"
+                       data-action="open-image"
+                       data-image-url="{{url}}"
+                       data-image-alt="{{alt}}"
+                       data-image-title="{{filename}}"
+                       data-image-caption="{{caption}}"
+                       data-image-author="{{authorname}}">
+                        <img src="{{thumbnailurl}}" alt="{{alt}}" loading="lazy" decoding="async">
+                        <span class="visually-hidden" data-region="new-window-notice">{{#str}} opensinnewwindowbracketed, core {{/str}}</span>
                     </a>
-
-                    <figcaption class="mod-photogallery-caption"
-                            title="{{displaylabel}}">
-                        {{displaylabel}}
-                    </figcaption>
-
+                    {{#pending}}
+                        <span class="mod-photogallery-status">{{#str}} awaitingapproval, mod_photogallery {{/str}}</span>
+                    {{/pending}}
+                    {{#isstudent}}
+                        <figcaption>
+                            <div class="mod-photogallery-author">
+                                {{{authorpicture}}}
+                                <strong>{{authorname}}</strong>
+                                {{#canedit}}
+                                    <a href="{{editurl}}" class="mod-photogallery-icon-action">
+                                        {{#pix}} i/edit, core, {{#str}} editphoto, mod_photogallery {{/str}} {{/pix}}
+                                    </a>
+                                {{/canedit}}
+                                {{#candelete}}
+                                    <a href="{{deleteurl}}" class="mod-photogallery-icon-action{{^canedit}} ms-auto{{/canedit}}">
+                                        {{#pix}} i/delete, core, {{#str}} deletephoto, mod_photogallery {{/str}} {{/pix}}
+                                    </a>
+                                {{/candelete}}
+                            </div>
+                            {{#hascaption}}<p>{{caption}}</p>{{/hascaption}}
+                        </figcaption>
+                    {{/isstudent}}
+                    {{^isstudent}}
+                        {{#hascaption}}<figcaption><p>{{caption}}</p></figcaption>{{/hascaption}}
+                    {{/isstudent}}
                 </figure>
             {{/images}}
         </div>
     {{/hasimages}}
 
     {{^hasimages}}
-        <div class="alert alert-info mb-0" role="status">
-            {{noimages}}
-        </div>
+        <p class="mod-photogallery-empty">{{noimages}}</p>
     {{/hasimages}}
-
 </div>

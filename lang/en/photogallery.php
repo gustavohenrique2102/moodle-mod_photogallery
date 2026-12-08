@@ -40,6 +40,8 @@ $string['approve'] =
     'Approve';
 $string['approveall'] =
     'Approve all on this page';
+$string['awaitingapproval'] =
+    'Waiting for approval';
 $string['backtogallery'] =
     'Back to gallery';
 $string['batchuploadinfo'] =
@@ -82,6 +84,14 @@ $string['featuredimagefixed'] =
     'The featured image remains in the first position. To replace it, edit the gallery settings.';
 $string['featuredimageposition'] =
     'Position 1 — fixed featured image';
+$string['filterall'] =
+    'All';
+$string['filterphotos'] =
+    'Filter photos';
+$string['filterstudents'] =
+    'From the class';
+$string['filterteacher'] =
+    'From the teacher';
 $string['galleryareatoolarge'] =
     'The gallery photographs exceed the combined storage limit of {$a}.';
 $string['gallerysettings'] = 'Gallery settings';
@@ -166,12 +176,16 @@ $string['nextimage'] = 'Next photograph';
 $string['noautocompletioninline'] =
     'Completion based on viewing cannot be used because this activity displays its photographs directly on the course page.';
 $string['noimages'] = 'No photographs have been added to this gallery.';
+$string['noimagesyetsubmit'] =
+    'No photos yet. Be the first to add yours.';
 $string['nopendingphotos'] =
     'No photos are waiting for approval.';
 $string['nophotosmetadata'] =
     'The gallery does not yet contain photographs to edit.';
 $string['nopublishedphotos'] =
     'No student photos have been published yet.';
+$string['opengallery'] =
+    'Open gallery';
 $string['pendingcount'] =
     '{$a} pending';
 $string['pendingtab'] =
@@ -270,6 +284,8 @@ $string['submissioncreated'] =
     'Your photo has been added to the gallery.';
 $string['submissiondeleted'] =
     'The photo has been deleted.';
+$string['submissionlimitinfo'] =
+    'You can add up to {$a->max} photos to this gallery. You have added {$a->count}.';
 $string['submissionlimitreached'] =
     'You have already added the maximum number of photos allowed in this gallery.';
 $string['submissionpending'] =

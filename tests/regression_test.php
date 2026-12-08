@@ -21,6 +21,7 @@ use mod_photogallery\local\image_validator;
 use mod_photogallery\local\metadata_manager;
 use mod_photogallery\local\zip_importer;
 use mod_photogallery\output\gallery;
+use mod_photogallery\output\item_builder;
 use mod_photogallery\output\text_formatter;
 use mod_photogallery\task\sanitize_existing_media;
 
@@ -188,12 +189,13 @@ final class regression_test extends \advanced_testcase {
         $DB->set_field('photogallery_image', 'alttext', 'Cão "feliz"', ['photogalleryid' => $gallery->id]);
 
         $metadata = photogallery_get_image_metadata((int) $gallery->id);
-        $renderable = new gallery(
+        $renderable = new gallery(item_builder::teacher_items(
             photogallery_get_display_images($context, (int) $gallery->id, $metadata),
             $context,
             'Pais & Filhos',
-            $metadata
-        );
+            $metadata,
+            'grid'
+        ));
         $output = $PAGE->get_renderer('core');
         $data = $renderable->export_for_template($output);
 

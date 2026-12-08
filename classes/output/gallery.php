@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Full gallery renderable.
+ * Full gallery page output.
  *
  * @package   mod_photogallery
  * @copyright 2026 Gustavo Soares
@@ -24,64 +24,37 @@
 
 namespace mod_photogallery\output;
 
-use context_module;
 use core\output\renderable;
 use core\output\renderer_base;
 use core\output\templatable;
 use moodle_url;
 use stdClass;
-use stored_file;
 
 /**
- * Prepares the full photo gallery for a Mustache template.
+ * Masonry of teacher and student photos with optional source tabs.
  */
 class gallery implements renderable, templatable {
-    /**
-     * Gallery image files.
-     *
-     * @var stored_file[]
-     */
-    private readonly array $files;
-
-    /**
-     * Activity module context.
-     *
-     * @var context_module
-     */
-    private readonly context_module $context;
-
-    /**
-     * Gallery name.
-     *
-     * @var string
-     */
-    private readonly string $galleryname;
-
-    /**
-     * Image metadata indexed by pathname hash.
-     *
-     * @var array
-     */
-    private readonly array $metadata;
+    /** Filters offered when the gallery has student photos. */
+    public const FILTERS = ['all', 'teacher', 'students'];
 
     /**
      * Constructor.
      *
-     * @param stored_file[] $files Gallery files.
-     * @param context_module $context Activity context.
-     * @param string $galleryname Gallery name.
-     * @param array $metadata Image metadata.
+     * @param stdClass[] $teacheritems Teacher photo items.
+     * @param stdClass[] $studentitems Student photo items.
+     * @param string $filter Selected filter: all, teacher or students.
+     * @param moodle_url|null $baseurl Page URL used for the filter links, or null without tabs.
      */
     public function __construct(
-        array $files,
-        context_module $context,
-        string $galleryname,
-        array $metadata = []
+        /** @var stdClass[] Teacher photo items. */
+        private readonly array $teacheritems,
+        /** @var stdClass[] Student photo items. */
+        private readonly array $studentitems = [],
+        /** @var string Selected filter. */
+        private readonly string $filter = 'all',
+        /** @var moodle_url|null Page URL for the filter links. */
+        private readonly ?moodle_url $baseurl = null
     ) {
-        $this->files = $files;
-        $this->context = $context;
-        $this->galleryname = $galleryname;
-        $this->metadata = $metadata;
     }
 
     /**
@@ -91,99 +64,39 @@ class gallery implements renderable, templatable {
      * @return stdClass
      */
     public function export_for_template(renderer_base $output) {
-        $data = new stdClass();
+        $showtabs = $this->baseurl !== null && !empty($this->studentitems);
+        $filter = $showtabs && in_array($this->filter, self::FILTERS, true) ? $this->filter : 'all';
 
-        $formattedname = text_formatter::plain($this->galleryname, $this->context);
+        $items = match ($filter) {
+            'teacher' => $this->teacheritems,
+            'students' => $this->studentitems,
+            default => array_merge($this->teacheritems, $this->studentitems),
+        };
 
-        $data->hasimages = !empty($this->files);
-        $data->images = [];
-        $data->noimages = get_string('noimages', 'mod_photogallery');
+        $counts = [
+            'all' => count($this->teacheritems) + count($this->studentitems),
+            'teacher' => count($this->teacheritems),
+            'students' => count($this->studentitems),
+        ];
 
-        $previews = \mod_photogallery\local\thumbnail_manager::queue_missing_for_mode(
-            $this->files,
-            $this->context,
-            'grid'
-        );
-
-        $position = 0;
-
-        foreach ($this->files as $file) {
-            $position++;
-
-            $originalurl = moodle_url::make_pluginfile_url(
-                $file->get_contextid(),
-                $file->get_component(),
-                $file->get_filearea(),
-                $file->get_itemid(),
-                $file->get_filepath(),
-                $file->get_filename(),
-                false
-            );
-
-            /*
-            * Evita que o navegador mantenha uma versão antiga
-            * quando o conteúdo do arquivo for substituído.
-            */
-            $originalurl->param(
-                'oid',
-                $file->get_timemodified()
-            );
-
-            $previewfile = $previews[$file->get_contenthash()] ?? null;
-
-            $thumbnailfile = $previewfile ?? $file;
-
-            $thumbnailurl =
-                moodle_url::make_pluginfile_url(
-                    $thumbnailfile->get_contextid(),
-                    $thumbnailfile->get_component(),
-                    $thumbnailfile->get_filearea(),
-                    $thumbnailfile->get_itemid(),
-                    $thumbnailfile->get_filepath(),
-                    $thumbnailfile->get_filename(),
-                    false
-                );
-
-            $thumbnailurl->param(
-                'rev',
-                $thumbnailfile->get_timemodified()
-            );
-
-            $record = $this->metadata[$file->get_pathnamehash()] ?? null;
-
-            $caption = text_formatter::plain((string) ($record->caption ?? ''), $this->context);
-
-            $alttext = text_formatter::plain((string) ($record->alttext ?? ''), $this->context);
-
-            $fallbackalt = get_string(
-                'imagealt',
-                'mod_photogallery',
-                (object) [
-                    'number' => $position,
-                    'gallery' => $formattedname,
-                ]
-            );
-
-            $data->images[] = (object) [
-
-                'url' => $originalurl->out(false),
-                'thumbnailurl' => $thumbnailurl->out(false),
-                'filename' => $file->get_filename(),
-
-                'displaylabel' => $caption !== ''
-                    ? $caption
-                    : $file->get_filename(),
-
-                // Uses the manually entered text or the automatic fallback.
-                'alt' => $alttext !== ''
-                    ? $alttext
-                    : $fallbackalt,
-
-                'caption' => $caption,
-                'hascaption' => $caption !== '',
-            ];
+        $tabs = [];
+        if ($showtabs) {
+            foreach (self::FILTERS as $name) {
+                $tabs[] = (object) [
+                    'url' => (new moodle_url($this->baseurl, ['filter' => $name]))->out(false),
+                    'label' => get_string('filter' . $name, 'mod_photogallery'),
+                    'count' => $counts[$name],
+                    'current' => $name === $filter,
+                ];
+            }
         }
 
-        return $data;
+        return (object) [
+            'showtabs' => $showtabs,
+            'tabs' => $tabs,
+            'hasimages' => !empty($items),
+            'images' => array_values($items),
+            'noimages' => get_string('noimages', 'mod_photogallery'),
+        ];
     }
 }

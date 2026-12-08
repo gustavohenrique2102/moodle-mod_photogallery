@@ -26,7 +26,7 @@ require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
 // Moodle global objects.
-global $DB, $OUTPUT, $PAGE;
+global $DB, $OUTPUT, $PAGE, $USER;
 
 // Course module ID received through view.php?id=123.
 $id = required_param('id', PARAM_INT);
@@ -106,75 +106,95 @@ $PAGE->requires->js_call_amd(
     'init',
 );
 
-echo $OUTPUT->header();
+$filter = optional_param('filter', 'all', PARAM_ALPHA);
+$cminfo = get_fast_modinfo($course)->get_cm($cm->id);
+$renderer = $PAGE->get_renderer('core');
 
-echo $OUTPUT->heading(
-    format_string($photogallery->name, true, ['context' => $context])
-);
-
-$capabilitycontext = $context;
-
-if (
-    has_capability(
-        'mod/photogallery:manage',
-        $capabilitycontext
-    )
-) {
-    $editmetadataurl = new moodle_url(
-        '/mod/photogallery/editmetadata.php',
-        ['id' => $cm->id]
-    );
-
-    echo html_writer::div(
-        html_writer::link(
-            $editmetadataurl,
-            get_string(
-                'editmetadata',
-                'mod_photogallery'
-            ),
-            [
-                'class' =>
-                    'btn btn-outline-primary',
-            ]
-        ),
-        'd-flex justify-content-end mb-3'
-    );
-}
-
-
-
-// Displays the activity description, when one was provided.
-if (trim((string) $photogallery->intro) !== '') {
-    echo $OUTPUT->box(
-        format_module_intro(
-            'photogallery',
-            $photogallery,
-            $cm->id
-        ),
-        'generalbox mod_introbox mb-4',
-        'photogalleryintro'
-    );
-}
-
+// Teacher photos come first, in the order chosen by the teacher.
 $metadata = photogallery_get_image_metadata(
     (int) $photogallery->id
 );
-
-// Retrieves every gallery image using the metadata already loaded above.
-$images = photogallery_get_display_images(
+$teacheritems = \mod_photogallery\output\item_builder::teacher_items(
+    photogallery_get_display_images($context, (int) $photogallery->id, $metadata),
     $context,
-    (int) $photogallery->id,
-    $metadata
+    (string) $photogallery->name,
+    $metadata,
+    'grid'
 );
 
-// Prepares and renders the gallery.
-$galleryoutput = new \mod_photogallery\output\gallery(
-    $images,
+// Student photos follow the groups and the moderation rules.
+$groupmenu = groups_print_activity_menu($cminfo, $PAGE->url, true);
+$groupfilter = (int) groups_get_activity_group($cminfo, true);
+$studentitems = \mod_photogallery\output\item_builder::student_items(
+    \mod_photogallery\local\submission_manager::get_visible($photogallery, $cminfo, (int) $USER->id, $groupfilter),
+    $photogallery,
     $context,
-    $photogallery->name,
-    $metadata
+    $renderer,
+    (int) $USER->id,
+    'grid'
 );
 
-echo $OUTPUT->render($galleryoutput);
+$actions = [];
+if (has_capability('mod/photogallery:manage', $context)) {
+    $actions[] = html_writer::link(
+        new moodle_url('/mod/photogallery/editmetadata.php', ['id' => $cm->id]),
+        get_string('editmetadata', 'mod_photogallery'),
+        ['class' => 'btn btn-outline-secondary']
+    );
+}
+if (
+    has_capability('mod/photogallery:moderate', $context)
+    && (!empty($photogallery->allowsubmissions) || !empty($studentitems))
+) {
+    $pendingcount = $DB->count_records('photogallery_submission', [
+        'photogalleryid' => $photogallery->id,
+        'status' => \mod_photogallery\local\submission_manager::STATUS_PENDING,
+    ]);
+    $actions[] = html_writer::link(
+        new moodle_url('/mod/photogallery/moderate.php', ['id' => $cm->id]),
+        get_string('classphotos', 'mod_photogallery')
+            . ($pendingcount > 0 ? ' ' . html_writer::span(
+                get_string('pendingcount', 'mod_photogallery', $pendingcount),
+                'badge rounded-pill bg-primary ms-1'
+            ) : ''),
+        ['class' => 'btn btn-outline-secondary']
+    );
+}
+if (\mod_photogallery\local\submission_manager::can_submit($photogallery, $context, (int) $USER->id)) {
+    $actions[] = html_writer::link(
+        new moodle_url('/mod/photogallery/submit.php', ['id' => $cm->id]),
+        get_string('submitphoto', 'mod_photogallery'),
+        ['class' => 'btn btn-primary']
+    );
+}
+
+echo $OUTPUT->header();
+
+if ($actions) {
+    echo html_writer::div(implode('', $actions), 'mod-photogallery-actions mod-photogallery-page-actions');
+}
+
+if (
+    !empty($photogallery->allowsubmissions)
+    && has_capability('mod/photogallery:submit', $context)
+) {
+    echo html_writer::tag(
+        'p',
+        get_string('submissionlimitinfo', 'mod_photogallery', (object) [
+            'count' => \mod_photogallery\local\submission_manager::count_for_user((int) $photogallery->id, (int) $USER->id),
+            'max' => (int) $photogallery->maxpersubmitter,
+        ]),
+        ['class' => 'mod-photogallery-meta']
+    );
+}
+
+echo $groupmenu;
+
+echo $renderer->render(new \mod_photogallery\output\gallery(
+    $teacheritems,
+    $studentitems,
+    $filter,
+    new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id])
+));
 
 echo $OUTPUT->footer();

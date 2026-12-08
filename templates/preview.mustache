@@ -1,115 +1,104 @@
 {{!
     This file is part of Moodle - http://moodle.org/
 
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
     @template mod_photogallery/preview
 
-    Course page gallery mosaic.
+    Course page mosaic. The first tile is the cover; layoutclass sets the arrangement.
 
     Example context (json):
     {
-        "hasintro": true,
-        "intro": "<p>Gallery introduction</p>",
+        "hasintro": false,
+        "intro": "",
         "hasimages": true,
+        "layoutclass": "mod-photogallery-mosaic-n3",
         "images": [
-            {
-                "url": "https://example.com/photo.jpg",
-                "thumbnailurl": "https://example.com/photo-thumb.jpg",
-                "alt": "A mountain landscape",
-                "filename": "photo.jpg",
-                "caption": "Mountain landscape",
-                "positionclass": "mod-photogallery-preview-position-1",
-                "showremaining": true,
-                "remaininglabel": "+2"
-            }
+            {"url": "https://example.com/a.jpg", "thumbnailurl": "https://example.com/a-t.jpg", "alt": "A", "filename": "a.jpg",
+             "caption": "", "iscover": true, "showremaining": false},
+            {"url": "https://example.com/b.jpg", "thumbnailurl": "https://example.com/b-t.jpg", "alt": "B", "filename": "b.jpg",
+             "caption": "", "iscover": false, "showremaining": false},
+            {"url": "https://example.com/c.jpg", "thumbnailurl": "https://example.com/c-t.jpg", "alt": "C", "filename": "c.jpg",
+             "caption": "Field trip", "iscover": false, "showremaining": true, "remaininglabel": "+4",
+             "remainingaccessiblelabel": "4 more photographs are available in this viewer."}
         ],
-        "totalphotoslabel": "3 photos",
-        "galleryurl": "https://example.com/gallery",
-        "viewmorelabel": "View gallery",
-        "noimages": "No images are available."
+        "hiddenimages": [],
+        "totalphotoslabel": "7 photographs",
+        "galleryurl": "https://example.com/mod/photogallery/view.php?id=1",
+        "viewmorelabel": "Open gallery",
+        "cansubmit": true,
+        "submiturl": "https://example.com/mod/photogallery/submit.php?id=1",
+        "noimages": "No photographs have been added to this gallery."
     }
 }}
-
-<div class="mod-photogallery-preview"
-     data-region="photogallery">
+<div class="mod-photogallery-preview" data-region="photogallery">
 
     {{#hasintro}}
-        <div class="mod-photogallery-preview-intro mb-3">
+        <div class="mod-photogallery-preview-intro">
             {{{intro}}}
         </div>
     {{/hasintro}}
 
     {{#hasimages}}
-        <div class="mod-photogallery-preview-grid">
-
+        <div class="mod-photogallery-mosaic {{layoutclass}}">
             {{#images}}
                 <a href="{{url}}"
-                   class="mod-photogallery-preview-item {{positionclass}}"
+                   class="mod-photogallery-tile{{#iscover}} mod-photogallery-tile-cover{{/iscover}}"
                    target="_blank"
                    rel="noopener"
                    data-action="open-image"
                    data-image-url="{{url}}"
                    data-image-alt="{{alt}}"
                    data-image-title="{{filename}}"
-                   data-image-caption="{{caption}}">
-
-                    <img src="{{thumbnailurl}}"
-                         class="mod-photogallery-preview-image"
-                         alt="{{alt}}"
-                         loading="lazy"
-                         decoding="async">
-
+                   data-image-caption="{{caption}}"
+                   data-image-author="{{authorname}}">
+                    <img src="{{thumbnailurl}}" alt="{{alt}}" loading="lazy" decoding="async">
                     {{#showremaining}}
-                        <span class="mod-photogallery-preview-remaining"
-                              aria-hidden="true">
-                            {{remaininglabel}}
-                        </span>
-                        <span class="visually-hidden"
-                              data-region="remaining-photos-notice"
-                              hidden>
-                            {{remainingaccessiblelabel}}
-                        </span>
+                        <span class="mod-photogallery-tile-more" aria-hidden="true">{{remaininglabel}}</span>
+                        <span class="visually-hidden" data-region="remaining-photos-notice" hidden>{{remainingaccessiblelabel}}</span>
                     {{/showremaining}}
-
-                    <span class="visually-hidden"
-                          data-region="new-window-notice">
-                        {{#str}} opensinnewwindowbracketed, core {{/str}}
-                    </span>
+                    <span class="visually-hidden" data-region="new-window-notice">{{#str}} opensinnewwindowbracketed, core {{/str}}</span>
                 </a>
             {{/images}}
 
-            {{! Additional modal entries make the +N promise truthful when JavaScript is active. }}
+            {{! Extra viewer entries make the +N promise truthful when JavaScript is active. }}
             {{#hiddenimages}}
-                <a href="{{url}}"
-                   hidden
-                   tabindex="-1"
-                   aria-hidden="true"
-                   target="_blank"
-                   rel="noopener"
+                <a href="{{url}}" hidden tabindex="-1" aria-hidden="true" target="_blank" rel="noopener"
                    data-action="open-image"
                    data-image-url="{{url}}"
                    data-image-alt="{{alt}}"
                    data-image-title="{{filename}}"
-                   data-image-caption="{{caption}}"></a>
+                   data-image-caption="{{caption}}"
+                   data-image-author="{{authorname}}"></a>
             {{/hiddenimages}}
-
-        </div>
-
-        <div class="mod-photogallery-preview-footer">
-            <span class="mod-photogallery-preview-count">
-                {{totalphotoslabel}}
-            </span>
-
-            <a href="{{galleryurl}}"
-               class="btn btn-primary mod-photogallery-preview-button">
-                {{viewmorelabel}}
-            </a>
         </div>
     {{/hasimages}}
 
     {{^hasimages}}
-        <div class="alert alert-info mb-0" role="status">
-            {{noimages}}
-        </div>
+        <p class="mod-photogallery-empty">{{noimages}}</p>
     {{/hasimages}}
 
+    <div class="mod-photogallery-preview-footer">
+        {{#hasimages}}<span class="mod-photogallery-meta">{{totalphotoslabel}}</span>{{/hasimages}}
+        <div class="mod-photogallery-actions">
+            {{#cansubmit}}
+                <a href="{{submiturl}}" class="btn btn-outline-primary">{{#str}} submitphoto, mod_photogallery {{/str}}</a>
+            {{/cansubmit}}
+            {{#hasimages}}
+                <a href="{{galleryurl}}" class="btn btn-primary">{{viewmorelabel}}</a>
+            {{/hasimages}}
+        </div>
+    </div>
 </div>
