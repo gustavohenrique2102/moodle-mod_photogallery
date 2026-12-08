@@ -28,12 +28,16 @@ $string['allowsubmissions'] =
     'Permitir que os alunos enviem fotos';
 $string['allowsubmissions_help'] =
     'Quando ativado, cada aluno pode enviar as próprias fotos com um texto curto, por exemplo para se apresentar ou para registrar uma atividade. As fotos não recebem nota.';
+$string['alttexttoolong'] =
+    'O texto alternativo não pode ter mais de {$a} caracteres.';
 $string['animatedimagenotsupported'] =
     'A fotografia "{$a}" é animada. Apenas imagens estáticas JPEG, PNG e WebP são permitidas.';
 $string['backtogallery'] =
     'Voltar para a galeria';
 $string['batchuploadinfo'] =
     'Para enviar várias fotografias de uma vez, selecione os arquivos no computador e arraste todos para a área acima.';
+$string['captiontoolong'] =
+    'O texto não pode ter mais de {$a} caracteres.';
 $string['coverheading'] =
     'Imagem em destaque';
 $string['coverimage'] =
@@ -46,6 +50,14 @@ $string['editmetadatatitle'] =
     'Gerenciar galeria: {$a}';
 $string['eventimagemetadataupdated'] =
     'Metadados da imagem atualizados';
+$string['eventsubmissionapproved'] =
+    'Foto de aluno aprovada';
+$string['eventsubmissioncreated'] =
+    'Foto de aluno enviada';
+$string['eventsubmissiondeleted'] =
+    'Foto de aluno apagada';
+$string['eventsubmissionupdated'] =
+    'Foto de aluno alterada';
 $string['featuredimagefixed'] =
     'A imagem em destaque permanece na primeira posição. Para substituí-la, edite as configurações da galeria.';
 $string['featuredimageposition'] =
@@ -75,6 +87,8 @@ $string['invalidimage'] =
     'O arquivo "{$a}" não é uma fotografia estática JPEG, PNG ou WebP válida.';
 $string['invalidmaxpersubmitter'] =
     'Escolha entre 1 e 3 fotos por aluno.';
+$string['invalidsubmissiongroup'] =
+    'Escolha um dos seus grupos para esta foto.';
 $string['invalidtargetposition'] =
     'Informe uma posição entre {$a->minimum} e {$a->maximum}.';
 $string['invalidzip'] =
@@ -179,6 +193,10 @@ $string['savemetadata'] =
     'Salvar legendas e acessibilidade';
 $string['savephotos'] =
     'Salvar alterações nas fotos';
+$string['submissionlimitreached'] =
+    'Você já enviou o número máximo de fotos permitido nesta galeria.';
+$string['submissionphotorequired'] =
+    'Envie exatamente uma foto.';
 $string['submissionssettings'] =
     'Contribuições dos alunos';
 $string['targetposition'] =

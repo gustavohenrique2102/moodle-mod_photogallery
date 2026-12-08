@@ -28,12 +28,16 @@ $string['allowsubmissions'] =
     'Allow students to add photos';
 $string['allowsubmissions_help'] =
     'When enabled, each student can add their own photos with a short text, for example to introduce themselves or to record an activity. Photos are not graded.';
+$string['alttexttoolong'] =
+    'The alternative text cannot be longer than {$a} characters.';
 $string['animatedimagenotsupported'] =
     'The photograph "{$a}" is animated. Only static JPEG, PNG, and WebP images are supported.';
 $string['backtogallery'] =
     'Back to gallery';
 $string['batchuploadinfo'] =
     'To upload several photographs at once, select the files on your computer and drag them all into the area above.';
+$string['captiontoolong'] =
+    'The text cannot be longer than {$a} characters.';
 $string['coverheading'] =
     'Featured image';
 $string['coverimage'] =
@@ -46,6 +50,14 @@ $string['editmetadatatitle'] =
     'Manage gallery: {$a}';
 $string['eventimagemetadataupdated'] =
     'Image metadata updated';
+$string['eventsubmissionapproved'] =
+    'Student photo approved';
+$string['eventsubmissioncreated'] =
+    'Student photo added';
+$string['eventsubmissiondeleted'] =
+    'Student photo deleted';
+$string['eventsubmissionupdated'] =
+    'Student photo updated';
 $string['featuredimagefixed'] =
     'The featured image remains in the first position. To replace it, edit the gallery settings.';
 $string['featuredimageposition'] =
@@ -76,6 +88,8 @@ $string['invalidimage'] =
     'The file "{$a}" is not a valid static JPEG, PNG, or WebP photograph.';
 $string['invalidmaxpersubmitter'] =
     'Choose between 1 and 3 photos per student.';
+$string['invalidsubmissiongroup'] =
+    'Choose one of your groups for this photo.';
 $string['invalidtargetposition'] =
     'Enter a position between {$a->minimum} and {$a->maximum}.';
 $string['invalidzip'] =
@@ -180,6 +194,10 @@ $string['savemetadata'] =
     'Save captions and accessibility';
 $string['savephotos'] =
     'Save photo changes';
+$string['submissionlimitreached'] =
+    'You have already added the maximum number of photos allowed in this gallery.';
+$string['submissionphotorequired'] =
+    'Add exactly one photo.';
 $string['submissionssettings'] =
     'Student contributions';
 $string['targetposition'] =
