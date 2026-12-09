@@ -25,6 +25,7 @@
 namespace mod_photogallery\task;
 
 use core\task\adhoc_task;
+use mod_photogallery\local\failure;
 use mod_photogallery\local\image_validator;
 use mod_photogallery\local\media_lock;
 use mod_photogallery\local\submission_manager;
@@ -36,7 +37,9 @@ use stored_file;
  * Each run handles {@see self::BATCH} photos and queues the next batch. A photo
  * already checked and with its previews, for example one the student replaced
  * meanwhile, is skipped.
- * A photo that is not a valid image is deleted, as it could never be shown.
+ * A photo that is not a valid image is deleted, as it could never be shown. Any
+ * other failure, such as storage or database trouble, keeps the photo and fails
+ * the run, so Moodle tries the same batch again later.
  */
 class process_restored_submissions extends adhoc_task {
     /** @var int Photos handled by one run. */
@@ -89,6 +92,7 @@ class process_restored_submissions extends adhoc_task {
                 $file = submission_manager::get_file($submission, $context);
                 $checked = $file instanceof stored_file && image_validator::is_sanitised($file);
                 if ($checked && submission_manager::get_thumbnail($submission, $context, 'grid')) {
+                    self::mark_ready($submission);
                     continue;
                 }
                 try {
@@ -100,7 +104,15 @@ class process_restored_submissions extends adhoc_task {
                         image_validator::sanitize_stored_file($file);
                     }
                     submission_manager::generate_thumbnails(get_file_storage()->get_file_by_id($file->get_id()));
-                } catch (\moodle_exception $exception) {
+                    self::mark_ready($submission);
+                } catch (\Throwable $exception) {
+                    if (!failure::is_permanent($exception)) {
+                        // Kept as it is; this batch runs again later from the same place.
+                        mtrace('Photo gallery restored photo ' . $submission->id . ' will be tried again: '
+                            . $exception->getMessage());
+                        throw $exception;
+                    }
+                    // Not a readable image: it could never be shown.
                     mtrace('Photo gallery restored photo ' . $submission->id . ' removed: ' . $exception->getMessage());
                     submission_manager::delete_files($context, (int) $submission->id);
                     $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
@@ -112,6 +124,20 @@ class process_restored_submissions extends adhoc_task {
 
         if (count($submissions) === self::BATCH) {
             self::queue((int) $cm->id, $lastid);
+        }
+    }
+
+    /**
+     * Lets a checked photo appear in lists and counts.
+     *
+     * @param \stdClass $submission Submission record.
+     * @return void
+     */
+    private static function mark_ready(\stdClass $submission): void {
+        global $DB;
+
+        if (empty($submission->mediaready)) {
+            $DB->set_field('photogallery_submission', 'mediaready', 1, ['id' => $submission->id]);
         }
     }
 }

@@ -25,6 +25,7 @@
 namespace mod_photogallery\local;
 
 use core\context\module as context_module;
+use mod_photogallery\task\generate_submission_previews;
 use moodle_exception;
 use stdClass;
 use stored_file;
@@ -269,8 +270,6 @@ final class submission_manager {
         $snapshotid = self::prepare_draft($draftitemid, $cm, true);
         $lock = null;
         try {
-            $previews = self::render_thumbnails(self::get_draft_file($snapshotid));
-
             $lock = media_lock::acquire((int) $cm->id);
             // Checked again: another upload may have used the last place meanwhile.
             if (!self::can_submit($gallery, $context, $userid)) {
@@ -287,6 +286,7 @@ final class submission_manager {
                 'status' => empty($gallery->requireapproval) ? self::STATUS_PUBLISHED : self::STATUS_PENDING,
                 'approvedonce' => 0,
                 'feedback' => null,
+                'mediaready' => 1,
                 'timecreated' => $now,
                 'timemodified' => $now,
             ];
@@ -294,7 +294,7 @@ final class submission_manager {
             $transaction = $DB->start_delegated_transaction();
             try {
                 $submission->id = $DB->insert_record('photogallery_submission', $submission);
-                self::store_photo($snapshotid, $context, (int) $submission->id, $previews);
+                $contenthash = self::store_photo($snapshotid, $context, (int) $submission->id);
                 $transaction->allow_commit();
             } catch (\Throwable $exception) {
                 $transaction->rollback($exception);
@@ -304,6 +304,8 @@ final class submission_manager {
             $lock?->release();
         }
 
+        // Previews are made in the background, so sending a photo costs one image check.
+        generate_submission_previews::queue($context, (int) $submission->id, $contenthash);
         self::trigger('submission_created', $submission, $context);
         if ((int) $submission->status === self::STATUS_PENDING) {
             notifier::submission_pending($submission, $cm);
@@ -340,7 +342,7 @@ final class submission_manager {
         $context = context_module::instance($cm->id);
         $snapshotid = 0;
         $newfile = null;
-        $previews = [];
+        $contenthash = null;
         if ($draftitemid !== null && $draftitemid > 0) {
             // The image work happens on the user's own copy, before the activity is locked.
             $snapshotid = self::prepare_draft($draftitemid, $cm, false);
@@ -349,7 +351,6 @@ final class submission_manager {
         try {
             if ($snapshotid) {
                 $newfile = self::get_draft_file($snapshotid);
-                $previews = $newfile instanceof stored_file ? self::render_thumbnails($newfile) : [];
             }
             $lock = media_lock::acquire((int) $cm->id);
             $current = $DB->get_record(
@@ -383,6 +384,10 @@ final class submission_manager {
             $current->caption = $caption;
             $current->alttext = $alttext;
             $current->timemodified = time();
+            if ($replacephoto) {
+                // The new photo has just been checked, so it can be shown.
+                $current->mediaready = 1;
+            }
             if ($wasreturned) {
                 // Sending a returned photo again answers the teacher's comment.
                 $current->status = empty($gallery->requireapproval) ? self::STATUS_PUBLISHED : self::STATUS_PENDING;
@@ -396,7 +401,7 @@ final class submission_manager {
             try {
                 $DB->update_record('photogallery_submission', $current);
                 if ($replacephoto) {
-                    self::store_photo($snapshotid, $context, (int) $current->id, $previews);
+                    $contenthash = self::store_photo($snapshotid, $context, (int) $current->id);
                 }
                 $transaction->allow_commit();
             } catch (\Throwable $exception) {
@@ -407,6 +412,11 @@ final class submission_manager {
             $lock?->release();
         }
 
+        if ($contenthash !== null) {
+            generate_submission_previews::queue($context, (int) $current->id, $contenthash);
+        }
+        // A prepared download may hold the earlier version.
+        zip_exporter::delete_all($context);
         self::trigger('submission_updated', $current, $context);
         if ((int) $current->status === self::STATUS_PENDING && $previousstatus !== self::STATUS_PENDING) {
             notifier::submission_pending($current, $cm);
@@ -424,10 +434,11 @@ final class submission_manager {
      *
      * @param stdClass $submission Submission record.
      * @param \context $context Activity context.
+     * @param stored_file|null $file The photo when already loaded, to save a query.
      * @return string
      */
-    public static function get_revision(stdClass $submission, \context $context): string {
-        $file = self::get_file($submission, $context);
+    public static function get_revision(stdClass $submission, \context $context, ?stored_file $file = null): string {
+        $file ??= self::get_file($submission, $context);
 
         return sha1(json_encode([
             (int) $submission->id,
@@ -556,6 +567,8 @@ final class submission_manager {
             $lock->release();
         }
 
+        // The photo left the class view, so no prepared download keeps it.
+        zip_exporter::delete_all(context_module::instance($cm->id));
         self::trigger('submission_returned', $submission, context_module::instance($cm->id));
         notifier::submission_returned($submission, $cm);
         self::update_completion($cm, (int) $submission->userid);
@@ -583,6 +596,7 @@ final class submission_manager {
             $lock->release();
         }
 
+        zip_exporter::delete_all($context);
         self::trigger('submission_deleted', $submission, $context);
         self::update_completion($cm, (int) $submission->userid);
     }
@@ -601,6 +615,7 @@ final class submission_manager {
         $fs->delete_area_files($context->id, 'mod_photogallery', self::FILEAREA);
         $fs->delete_area_files($context->id, 'mod_photogallery', self::THUMBS_FILEAREA);
         $DB->delete_records('photogallery_submission', ['photogalleryid' => $galleryid]);
+        zip_exporter::delete_all($context);
     }
 
     /**
@@ -629,6 +644,8 @@ final class submission_manager {
      * @param int|null $status Only this status when given.
      * @param int $limitfrom First record to return, for paging.
      * @param int $limitnum Most records to return, 0 for all.
+     * @param bool $oldestfirst Oldest first instead of newest first.
+     * @param int[]|null $onlyids Only these submissions when given.
      * @return stdClass[] Submission records indexed by ID.
      */
     public static function get_visible(
@@ -638,17 +655,28 @@ final class submission_manager {
         int $groupfilter = 0,
         ?int $status = null,
         int $limitfrom = 0,
-        int $limitnum = 0
+        int $limitnum = 0,
+        bool $oldestfirst = false,
+        ?array $onlyids = null
     ): array {
         global $DB;
 
         [$where, $params] = self::visible_sql($gallery, $cm, $userid, $groupfilter, $status);
+        if ($onlyids !== null) {
+            if (!$onlyids) {
+                return [];
+            }
+            [$insql, $inparams] = $DB->get_in_or_equal(array_map('intval', $onlyids), SQL_PARAMS_NAMED, 'only');
+            $where .= " AND s.id {$insql}";
+            $params += $inparams;
+        }
+        $order = $oldestfirst ? 's.timecreated ASC, s.id ASC' : 's.timecreated DESC, s.id DESC';
 
         return $DB->get_records_sql(
             "SELECT s.*
                FROM {photogallery_submission} s
               WHERE {$where}
-           ORDER BY s.timecreated DESC, s.id DESC",
+           ORDER BY {$order}",
             $params,
             $limitfrom,
             $limitnum
@@ -680,6 +708,46 @@ final class submission_manager {
     }
 
     /**
+     * Counts the stored photos of the visible submissions and adds up their size.
+     *
+     * One query, for checking a download against its limits before building it.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid Viewer ID.
+     * @param int $groupfilter Only this group when positive.
+     * @param int|null $status Only this status when given.
+     * @return int[] [files, bytes]
+     */
+    public static function measure_visible(
+        stdClass $gallery,
+        \cm_info $cm,
+        int $userid,
+        int $groupfilter = 0,
+        ?int $status = null
+    ): array {
+        global $DB;
+
+        [$where, $params] = self::visible_sql($gallery, $cm, $userid, $groupfilter, $status);
+        $params += [
+            'fcontextid' => context_module::instance($cm->id)->id,
+            'fcomponent' => 'mod_photogallery',
+            'ffilearea' => self::FILEAREA,
+            'fdot' => '.',
+        ];
+        $record = $DB->get_record_sql(
+            "SELECT COUNT(f.id) AS files, COALESCE(SUM(f.filesize), 0) AS bytes
+               FROM {photogallery_submission} s
+               JOIN {files} f ON f.itemid = s.id AND f.contextid = :fcontextid AND f.component = :fcomponent
+                             AND f.filearea = :ffilearea AND f.filename <> :fdot
+              WHERE {$where}",
+            $params
+        );
+
+        return [(int) $record->files, (int) $record->bytes];
+    }
+
+    /**
      * Builds the conditions of {@see self::get_visible()}.
      *
      * @param stdClass $gallery Gallery record.
@@ -699,7 +767,8 @@ final class submission_manager {
         global $DB;
 
         $context = context_module::instance($cm->id);
-        $where = ['s.photogalleryid = :galleryid'];
+        // A restored photo is left out until it has been checked.
+        $where = ['s.photogalleryid = :galleryid', 's.mediaready = 1'];
         $params = ['galleryid' => $gallery->id];
 
         if (!has_capability('mod/photogallery:moderate', $context, $userid)) {
@@ -787,22 +856,46 @@ final class submission_manager {
      * @return stored_file[] Indexed by item ID.
      */
     private static function load_area_files(\context $context, string $filearea, array $itemids, ?string $filepath): array {
-        $wanted = array_flip(array_map('intval', $itemids));
-        if (!$wanted) {
+        global $DB;
+
+        $itemids = array_values(array_unique(array_map('intval', $itemids)));
+        if (!$itemids) {
             return [];
         }
 
-        // The whole area in one query; it only holds this gallery's student photos.
+        // Only the items asked for, so a page costs the same in a large gallery.
+        [$insql, $params] = $DB->get_in_or_equal($itemids, SQL_PARAMS_NAMED, 'item');
+        $params += [
+            'contextid' => $context->id,
+            'component' => 'mod_photogallery',
+            'filearea' => $filearea,
+            'dot' => '.',
+        ];
+        $pathsql = '';
+        if ($filepath !== null) {
+            $pathsql = 'AND f.filepath = :filepath';
+            $params['filepath'] = $filepath;
+        }
+        $fields = 'f.id AS id, f.contenthash, f.pathnamehash, f.contextid, f.component, f.filearea, f.itemid, f.filepath,
+                   f.filename, f.userid, f.filesize, f.mimetype, f.status, f.source, f.author, f.license, f.timecreated,
+                   f.timemodified, f.sortorder, f.referencefileid, r.repositoryid AS repositoryid,
+                   r.reference AS reference, r.lastsync AS referencelastsync';
+        $records = $DB->get_records_sql(
+            "SELECT {$fields}
+               FROM {files} f
+          LEFT JOIN {files_reference} r ON f.referencefileid = r.id
+              WHERE f.contextid = :contextid AND f.component = :component AND f.filearea = :filearea
+                    AND f.itemid {$insql} AND f.filename <> :dot {$pathsql}
+           ORDER BY f.id ASC",
+            $params
+        );
+
+        $fs = get_file_storage();
         $files = [];
-        $all = get_file_storage()->get_area_files($context->id, 'mod_photogallery', $filearea, false, 'id ASC', false);
-        foreach ($all as $file) {
-            $itemid = (int) $file->get_itemid();
-            if (
-                isset($wanted[$itemid])
-                && !isset($files[$itemid])
-                && ($filepath === null || $file->get_filepath() === $filepath)
-            ) {
-                $files[$itemid] = $file;
+        foreach ($records as $record) {
+            $itemid = (int) $record->itemid;
+            if (!isset($files[$itemid])) {
+                $files[$itemid] = $fs->get_file_instance($record);
             }
         }
 
@@ -893,6 +986,37 @@ final class submission_manager {
      */
     public static function generate_thumbnails(stored_file $file): void {
         self::save_thumbnails((int) $file->get_contextid(), (int) $file->get_itemid(), self::render_thumbnails($file));
+    }
+
+    /**
+     * Makes the previews of a submission, unless its photo changed since they were asked for.
+     *
+     * The resizing happens outside the activity lock; the check and the saving inside it.
+     *
+     * @param context_module $context Activity context.
+     * @param int $submissionid Submission ID.
+     * @param string $contenthash Content of the photo the previews are for.
+     * @return bool Whether previews were saved.
+     */
+    public static function generate_thumbnails_for(context_module $context, int $submissionid, string $contenthash): bool {
+        $file = self::get_files($context, [$submissionid])[$submissionid] ?? null;
+        if (!$file instanceof stored_file || $file->get_contenthash() !== $contenthash) {
+            return false;
+        }
+        $previews = self::render_thumbnails($file);
+
+        $lock = media_lock::acquire((int) $context->instanceid);
+        try {
+            $current = self::get_files($context, [$submissionid])[$submissionid] ?? null;
+            if (!$current instanceof stored_file || $current->get_contenthash() !== $contenthash) {
+                return false;
+            }
+            self::save_thumbnails((int) $context->id, $submissionid, $previews);
+        } finally {
+            $lock->release();
+        }
+
+        return true;
     }
 
     /**
@@ -1017,15 +1141,14 @@ final class submission_manager {
     }
 
     /**
-     * Saves the sanitised draft photo and its previews.
+     * Saves the sanitised draft photo and removes the previews of the earlier one.
      *
      * @param int $snapshotid Snapshot draft item ID.
      * @param context_module $context Activity context.
      * @param int $submissionid Submission ID.
-     * @param array $previews Previews made from the draft by render_thumbnails().
-     * @return void
+     * @return string Content hash of the stored photo.
      */
-    private static function store_photo(int $snapshotid, context_module $context, int $submissionid, array $previews): void {
+    private static function store_photo(int $snapshotid, context_module $context, int $submissionid): string {
         file_save_draft_area_files(
             $snapshotid,
             $context->id,
@@ -1051,7 +1174,10 @@ final class submission_manager {
             image_validator::mark_sanitised($file);
         }
 
-        self::save_thumbnails((int) $context->id, $submissionid, $previews);
+        // The previews of an earlier photo go; new ones are made in the background.
+        self::save_thumbnails((int) $context->id, $submissionid, []);
+
+        return $file->get_contenthash();
     }
 
     /**

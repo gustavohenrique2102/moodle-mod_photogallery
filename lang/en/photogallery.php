@@ -74,10 +74,14 @@ $string['deletephoto'] =
     'Delete photo';
 $string['deletephotoconfirm'] =
     'Delete this photo? This cannot be undone.';
+$string['downloadbusy'] =
+    'Too many downloads of this gallery are being prepared. Try again in a few minutes.';
 $string['downloadfile'] =
     'Download ZIP file';
 $string['downloadintro'] =
     'The ZIP file is prepared in the background and kept for one day. You get a notification when it is ready. Limit: {$a->files} photos or {$a->size}.';
+$string['downloadoutdated'] =
+    'The prepared ZIP file no longer matches the gallery, or what you may see in it, so it was removed. Prepare it again to get the current photos.';
 $string['downloadprepare'] =
     'Prepare ZIP file';
 $string['downloadprepareagain'] =
@@ -190,6 +194,8 @@ $string['mediaconflict'] =
     'The photograph was replaced while it was being processed. No changes were made.';
 $string['medialockfailed'] =
     'The gallery is being updated by another process. Please wait and try again.';
+$string['mediaretry'] =
+    'Some photos could not be processed and will be tried again later.';
 $string['messagedownloadfailedbody'] =
     'The ZIP file of {$a->gallery} ({$a->course}) could not be prepared: {$a->error} {$a->url}';
 $string['messagedownloadfailedsubject'] =
@@ -338,6 +344,8 @@ $string['photostrip'] =
     'All photos';
 $string['photosupdated'] =
     'The gallery photographs have been updated.';
+$string['photounavailable'] =
+    'This photo is not available right now.';
 $string['pluginadministration'] = 'Photo gallery administration';
 $string['pluginname'] = 'Photo gallery';
 $string['previewcount'] = 'Photos displayed in the mosaic';

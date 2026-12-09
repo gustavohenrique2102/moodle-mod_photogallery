@@ -354,5 +354,17 @@ function xmldb_photogallery_upgrade(
         upgrade_mod_savepoint(true, 2026121000, 'photogallery');
     }
 
+    if ($oldversion < 2026121200) {
+        // Photos still being checked after a restore stay out of lists and counts.
+        // Existing photos were checked when they were sent, so they start as ready.
+        $table = new xmldb_table('photogallery_submission');
+        $field = new xmldb_field('mediaready', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '1', 'feedback');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026121200, 'photogallery');
+    }
+
     return true;
 }

@@ -25,6 +25,9 @@ import {getStrings} from 'core/str';
 /** Photos asked for in one request. */
 const PAGE_SIZE = 30;
 
+/** Previews in the strip at once, around the current photo. */
+const STRIP_SIZE = 11;
+
 const Selectors = {
     gallery: '[data-region="photogallery"]',
     imageTrigger: '[data-action="open-image"]',
@@ -55,6 +58,7 @@ const getLabels = async total => {
         {key: 'lightboxtitle', component: 'mod_photogallery'},
         {key: 'photostrip', component: 'mod_photogallery'},
         {key: 'imageposition', component: 'mod_photogallery', param: {current: '%current%', total: String(total)}},
+        {key: 'photounavailable', component: 'mod_photogallery'},
     ]);
     return {
         previous: strings[0],
@@ -62,6 +66,7 @@ const getLabels = async total => {
         title: strings[2],
         strip: strings[3],
         position: index => strings[4].replace('%current%', String(index + 1)),
+        unavailable: strings[5],
     };
 };
 
@@ -246,32 +251,12 @@ const buildLightboxBody = (images, currentIndex, labels) => {
     container.append(counter);
 
     if (total > 1) {
+        // Filled around the current photo once the modal is open.
         const strip = document.createElement('div');
         strip.className = 'mod-photogallery-lightbox-strip';
+        strip.dataset.region = 'lightbox-strip';
         strip.setAttribute('role', 'group');
         strip.setAttribute('aria-label', labels.strip);
-        images.forEach((item, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.dataset.action = 'show-image';
-            button.dataset.index = String(index);
-            button.setAttribute('aria-label', labels.position(index));
-            if (index === currentIndex) {
-                button.setAttribute('aria-current', 'true');
-            }
-            if (item?.thumb) {
-                const thumb = document.createElement('img');
-                thumb.src = item.thumb;
-                thumb.alt = '';
-                thumb.loading = 'lazy';
-                button.append(thumb);
-            } else {
-                const placeholder = document.createElement('span');
-                placeholder.className = 'mod-photogallery-placeholder';
-                button.append(placeholder);
-            }
-            strip.append(button);
-        });
         container.append(strip);
     }
 
@@ -324,8 +309,16 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
     const photo = modalRoot.querySelector(Selectors.lightboxImage);
     const caption = modalRoot.querySelector(Selectors.lightboxCaption);
     const author = modalRoot.querySelector(Selectors.lightboxAuthor);
-    const thumbs = Array.from(modalRoot.querySelectorAll(Selectors.lightboxThumb));
+    const strip = modalRoot.querySelector('[data-region="lightbox-strip"]');
     const counter = modalRoot.querySelector(Selectors.lightboxCounter);
+
+    /**
+     * Finds the strip button of a position, when it is in the strip now.
+     *
+     * @param {number} index Position.
+     * @returns {HTMLElement|null}
+     */
+    const stripButton = index => strip?.querySelector(`[data-index="${index}"]`) || null;
 
     /**
      * Loads the page of photos around a position and shows their previews in the strip.
@@ -334,9 +327,67 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
      * @returns {Promise}
      */
     const load = index => loadAround(gallery, images, requests, index).then(filled => {
-        filled.forEach(position => fillThumb(thumbs[position], images[position]));
+        filled.forEach(position => fillThumb(stripButton(position), images[position]));
         return filled;
     });
+
+    /**
+     * Shows a window of previews around the current photo.
+     *
+     * Only the current preview is a tab stop; the arrow keys move between photos.
+     */
+    const renderStrip = () => {
+        if (!strip) {
+            return;
+        }
+        const total = images.length;
+        const count = Math.min(STRIP_SIZE, total);
+        const start = Math.max(0, Math.min(currentIndex - Math.floor(count / 2), total - count));
+        const hadFocus = strip.contains(document.activeElement);
+        const buttons = [];
+        for (let index = start; index < start + count; index++) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.action = 'show-image';
+            button.dataset.index = String(index);
+            button.setAttribute('aria-label', labels.position(index));
+            button.tabIndex = index === currentIndex ? 0 : -1;
+            if (index === currentIndex) {
+                button.setAttribute('aria-current', 'true');
+            }
+            const placeholder = document.createElement('span');
+            placeholder.className = 'mod-photogallery-placeholder';
+            button.append(placeholder);
+            fillThumb(button, images[index]);
+            buttons.push(button);
+        }
+        strip.replaceChildren(...buttons);
+        if (hadFocus) {
+            stripButton(currentIndex)?.focus();
+        }
+        buttons.forEach(button => {
+            const index = parseInt(button.dataset.index, 10);
+            if (!images[index]) {
+                load(index).catch(() => null);
+            }
+        });
+    };
+
+    /**
+     * Says that the photo at the current position cannot be shown.
+     */
+    const showUnavailable = () => {
+        photo.hidden = true;
+        photo.parentElement.removeAttribute('aria-busy');
+        author.hidden = true;
+        caption.textContent = labels.unavailable;
+        caption.hidden = false;
+        // Announced with the position; on screen the message is shown once, in place of the photo.
+        const notice = document.createElement('span');
+        notice.className = 'visually-hidden';
+        notice.textContent = ' ' + labels.unavailable;
+        counter.replaceChildren(labels.position(currentIndex), notice);
+    };
 
     /**
      * Shows the loaded photo at the current position.
@@ -366,14 +417,7 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
         const wanted = currentIndex;
 
         counter.textContent = labels.position(currentIndex);
-        thumbs.forEach((thumb, thumbindex) => {
-            if (thumbindex === currentIndex) {
-                thumb.setAttribute('aria-current', 'true');
-                thumb.scrollIntoView({block: 'nearest', inline: 'center'});
-            } else {
-                thumb.removeAttribute('aria-current');
-            }
-        });
+        renderStrip();
 
         if (images[currentIndex]) {
             showCurrent();
@@ -385,10 +429,20 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
             author.hidden = true;
             load(currentIndex).then(() => {
                 if (currentIndex === wanted) {
-                    showCurrent();
+                    // A photo removed meanwhile, or not ready yet, leaves its place empty.
+                    if (images[wanted]) {
+                        showCurrent();
+                    } else {
+                        showUnavailable();
+                    }
                 }
                 return null;
-            }).catch(Notification.exception);
+            }).catch(error => {
+                if (currentIndex === wanted) {
+                    showUnavailable();
+                }
+                Notification.exception(error);
+            });
         }
 
         // Neighbours are fetched ahead, so moving on is instant.
@@ -399,20 +453,6 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
             }
         });
     };
-
-    // Previews scrolled into view in the strip are loaded as they appear.
-    if (thumbs.length && 'IntersectionObserver' in window) {
-        const observer = new IntersectionObserver(entries => {
-            entries.forEach(entry => {
-                const position = parseInt(entry.target.dataset.index, 10);
-                if (entry.isIntersecting && !images[position]) {
-                    load(position).catch(() => null);
-                }
-            });
-        }, {root: thumbs[0].parentElement, rootMargin: '0px 200px'});
-        thumbs.forEach(thumb => observer.observe(thumb));
-        modal.getRoot().on('hidden.bs.modal', () => observer.disconnect());
-    }
 
     modalRoot.addEventListener('click', event => {
         if (!(event.target instanceof Element)) {
@@ -442,6 +482,9 @@ const openLightbox = async(trigger, gallery, images, initialIndex) => {
         } else if (event.key === 'ArrowRight') {
             event.preventDefault();
             displayImage(currentIndex + 1);
+        } else if (strip?.contains(event.target) && (event.key === 'Home' || event.key === 'End')) {
+            event.preventDefault();
+            displayImage(event.key === 'Home' ? 0 : images.length - 1);
         }
     });
 

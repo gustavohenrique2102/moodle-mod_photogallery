@@ -74,10 +74,14 @@ $string['deletephoto'] =
     'Apagar foto';
 $string['deletephotoconfirm'] =
     'Apagar esta foto? Não será possível desfazer.';
+$string['downloadbusy'] =
+    'Há muitos downloads desta galeria sendo preparados. Tente de novo em alguns minutos.';
 $string['downloadfile'] =
     'Baixar arquivo ZIP';
 $string['downloadintro'] =
     'O arquivo ZIP é preparado em segundo plano e fica disponível por um dia. Você recebe uma notificação quando ele estiver pronto. Limite: {$a->files} fotos ou {$a->size}.';
+$string['downloadoutdated'] =
+    'O arquivo ZIP preparado não corresponde mais à galeria, ou ao que você pode ver nela, e foi removido. Prepare de novo para obter as fotos atuais.';
 $string['downloadprepare'] =
     'Preparar arquivo ZIP';
 $string['downloadprepareagain'] =
@@ -189,6 +193,8 @@ $string['mediaconflict'] =
     'A fotografia foi substituída enquanto estava sendo processada. Nenhuma alteração foi feita.';
 $string['medialockfailed'] =
     'A galeria está sendo atualizada por outro processo. Aguarde e tente novamente.';
+$string['mediaretry'] =
+    'Algumas fotos não puderam ser processadas e serão tentadas de novo mais tarde.';
 $string['messagedownloadfailedbody'] =
     'Não foi possível preparar o arquivo ZIP de {$a->gallery} ({$a->course}): {$a->error} {$a->url}';
 $string['messagedownloadfailedsubject'] =
@@ -337,6 +343,8 @@ $string['photostrip'] =
     'Todas as fotos';
 $string['photosupdated'] =
     'As fotografias da galeria foram atualizadas.';
+$string['photounavailable'] =
+    'Esta foto não está disponível no momento.';
 $string['pluginadministration'] = 'Administração da galeria de fotos';
 $string['pluginname'] = 'Galeria de fotos';
 $string['previewcount'] = 'Fotos exibidas no mosaico';

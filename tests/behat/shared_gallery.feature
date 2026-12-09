@@ -64,3 +64,20 @@ Feature: Students share photos in a gallery moderated by the teacher
     And I reload the page
     And I should see "Download ZIP file"
     And I should see "Prepare again with the current photos"
+
+  Scenario: A prepared download is withdrawn when a photo in it is returned
+    Given I am on the "Class trip" "photogallery activity" page logged in as "teacher1"
+    And I follow "Download photos (ZIP)"
+    And I press "Prepare ZIP file"
+    And I run all adhoc tasks
+    And I reload the page
+    And I should see "Download ZIP file"
+    And I am on the "Class trip" "photogallery activity" page
+    And I follow "Class photos"
+    And I follow "Published (1)"
+    When I set the field "What should Pat Peer change?" to "Please add a caption."
+    And I press "Return photo Pat Peer"
+    And I am on the "Class trip" "photogallery activity" page
+    And I follow "Download photos (ZIP)"
+    Then I should not see "Download ZIP file"
+    And I should see "Prepare ZIP file"

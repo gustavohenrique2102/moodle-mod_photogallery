@@ -48,13 +48,12 @@ $viewurl = new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id]);
 // The archive is built in the background; the user is told when it is ready.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && optional_param('prepare', 0, PARAM_BOOL)) {
     require_sesskey();
-    $entries = zip_exporter::get_entries($gallery, $cminfo, (int) $USER->id, $groupfilter);
-    if (!$entries) {
+    $refusal = zip_exporter::precheck($gallery, $cminfo, (int) $USER->id, $groupfilter);
+    if ($refusal === 'zipnothing') {
         redirect($viewurl, get_string('zipnothing', 'mod_photogallery'), null, notification::NOTIFY_INFO);
     }
-    $limit = zip_exporter::check_limits($entries);
-    if ($limit !== null) {
-        redirect($pageurl, get_string($limit, 'mod_photogallery', (object) [
+    if ($refusal !== null) {
+        redirect($pageurl, get_string($refusal, 'mod_photogallery', (object) [
             'files' => zip_exporter::MAX_FILES,
             'size' => display_size(zip_exporter::MAX_BYTES),
         ]), null, notification::NOTIFY_WARNING);
@@ -70,6 +69,13 @@ $PAGE->set_heading(format_string($course->fullname, true, ['context' => \core\co
 $PAGE->activityheader->disable();
 
 $prepared = zip_exporter::get_prepared($context, (int) $USER->id, $groupfilter);
+$outdated = false;
+if ($prepared && !zip_exporter::is_current($prepared, $cminfo, (int) $USER->id)) {
+    // A photo in it was withdrawn or changed, or the user lost access to part of it.
+    zip_exporter::delete_prepared($prepared);
+    $prepared = null;
+    $outdated = true;
+}
 $queued = zip_exporter::is_queued($cminfo, (int) $USER->id, $groupfilter);
 
 echo $OUTPUT->header();
@@ -80,6 +86,9 @@ echo html_writer::tag('p', get_string('downloadintro', 'mod_photogallery', (obje
     'size' => display_size(zip_exporter::MAX_BYTES),
 ]));
 
+if ($outdated) {
+    echo $OUTPUT->notification(get_string('downloadoutdated', 'mod_photogallery'), notification::NOTIFY_WARNING, false);
+}
 if ($queued) {
     echo $OUTPUT->notification(get_string('downloadpreparing', 'mod_photogallery'), notification::NOTIFY_INFO, false);
 }

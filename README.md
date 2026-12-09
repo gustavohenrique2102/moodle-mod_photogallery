@@ -79,8 +79,15 @@ contains:
 Folder and column names follow the user's language. Only published photos are
 included. In separate groups mode the file follows
 the group selected on the gallery page. A download holds at most 1,000 photos
-or 2 GB; for a larger gallery, pick a group first. Asking again while a
-download is being prepared does not start a second one.
+or 2 GB; for a larger gallery, pick a group first. The request is checked
+against these limits before anything is built. Asking again while a download
+is being prepared does not start a second one, and at most 5 downloads of one
+activity wait to be prepared at a time.
+
+A prepared file is checked again each time it is downloaded: if a photo in it
+was sent back, deleted, or changed, or the user lost access to its group, the
+file is removed and must be prepared again. Sending back, deleting, or changing
+a student photo also removes every prepared download of the activity at once.
 
 ## Requirements
 
@@ -135,9 +142,21 @@ page shows 30 photos at a time, and the course page only builds the tiles it
 shows; the photo viewer loads the other photos from the server as the user
 moves through them.
 
+Previews of a new student photo are made in the background, so sending a photo
+only costs one image check; until the previews exist, a placeholder is shown.
+
 Student photos restored from a backup are re-encoded and get their previews in
-the background, in batches; a restored file that is not a valid image is
-removed.
+the background, in batches. They are left out of the gallery, its counts, and
+downloads until they have been checked; a restored file that is not a valid
+image is removed. A storage or database failure never removes a photo: the
+task is tried again later, and a teacher's ZIP import is kept until it is
+imported or rejected. A ZIP import is dropped if its sender may no longer edit
+the activity when it runs.
+
+The class photos list in **Manage gallery > Class photos** shows 30 photos per
+page. In the photo viewer the preview strip shows the photos around the current
+one; it is a single stop for the Tab key, and the arrow keys, Home, and End move
+between photos.
 
 The display order is managed in **Manage gallery > Order** by dragging the
 photos, or with the keyboard. The featured image always remains first.

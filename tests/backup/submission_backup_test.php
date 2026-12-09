@@ -69,6 +69,10 @@ final class submission_backup_test extends \advanced_testcase {
         // The restore only copies the photo; the check and previews come from a background task.
         $this->assertNotNull(submission_manager::get_file($submission, $context));
         $this->assertNull(submission_manager::get_thumbnail($submission, $context, 'grid'));
+        // Until then it is left out of lists and counts.
+        $cminfo = get_fast_modinfo($newcourseid)->get_cm($cm->id);
+        $this->assertSame(0, (int) $submission->mediaready);
+        $this->assertSame(0, submission_manager::count_visible($gallery, $cminfo, (int) get_admin()->id));
         ob_start();
         $this->runAdhocTasks(\mod_photogallery\task\process_restored_submissions::class);
         ob_end_clean();
@@ -77,6 +81,8 @@ final class submission_backup_test extends \advanced_testcase {
         $this->assertNotNull($file);
         $this->assertTrue(image_validator::is_sanitised($file));
         $this->assertNotNull(submission_manager::get_thumbnail($submission, $context, 'grid'));
+        $this->assertSame(1, (int) $DB->get_field('photogallery_submission', 'mediaready', ['id' => $submission->id]));
+        $this->assertSame(1, submission_manager::count_visible($gallery, $cminfo, (int) get_admin()->id));
     }
 
     /**

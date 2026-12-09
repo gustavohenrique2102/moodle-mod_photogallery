@@ -237,6 +237,98 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * A prepared download stops being served when a photo in it is returned,
+     * deleted or changed, even when nothing removed the file.
+     */
+    public function test_prepared_download_follows_the_gallery(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
+
+        $file = zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        $this->assertTrue(zip_exporter::is_current($file, $cm, (int) $teacher->id));
+        $this->assertFalse(zip_exporter::is_current($file, $cm, (int) $student->id));
+        $this->assertNotNull(zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0));
+
+        // A change the export did not hear about, as when it races a worker.
+        $DB->set_field('photogallery_submission', 'status', submission_manager::STATUS_PENDING, ['id' => $submission->id]);
+        $this->assertFalse(zip_exporter::is_current($file, $cm, (int) $teacher->id));
+        $DB->set_field('photogallery_submission', 'status', submission_manager::STATUS_PUBLISHED, ['id' => $submission->id]);
+        $this->assertTrue(zip_exporter::is_current($file, $cm, (int) $teacher->id));
+
+        // A teacher photo removed from the gallery.
+        $teacherphoto = $DB->get_record_select(
+            'files',
+            "contextid = ? AND filearea = 'images' AND filename <> '.'",
+            [$cm->context->id]
+        );
+        get_file_storage()->get_file_by_id($teacherphoto->id)->delete();
+        $this->assertFalse(zip_exporter::is_current($file, $cm, (int) $teacher->id));
+
+        // Returning or deleting a photo removes every prepared download of the activity.
+        $file = zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        submission_manager::return_to_author($submission, $cm, 'Please crop it');
+        $this->assertNull(zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0));
+        $this->assertSame(0, $DB->count_records('files', [
+            'contextid' => $cm->context->id,
+            'filearea' => zip_exporter::FILEAREA,
+        ]));
+    }
+
+    /**
+     * A user who leaves a group can no longer fetch a download of that group.
+     */
+    public function test_prepared_download_follows_group_membership(): void {
+        [$gallery, $cm] = $this->create_gallery([], [], SEPARATEGROUPS);
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $assistant = $this->getDataGenerator()->create_and_enrol($this->course, 'teacher');
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        foreach ([$assistant, $student] as $user) {
+            $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+        }
+        $this->generator->create_submission([
+            'photogalleryid' => $gallery->id,
+            'userid' => $student->id,
+            'groupid' => $group->id,
+        ]);
+
+        $file = zip_exporter::prepare($gallery, $cm, (int) $assistant->id, (int) $group->id);
+        $this->assertTrue(zip_exporter::is_current($file, $cm, (int) $assistant->id));
+
+        groups_remove_member($group->id, $assistant->id);
+        $cm = get_fast_modinfo($this->course->id, $assistant->id)->get_cm($cm->id);
+        $this->assertFalse(zip_exporter::is_current($file, $cm, (int) $assistant->id));
+    }
+
+    /**
+     * A request is checked with counts before anything is built, and the number
+     * of downloads waiting in one activity is limited.
+     */
+    public function test_precheck(): void {
+        [$empty, $emptycm] = $this->create_gallery([]);
+        $this->assertSame('zipnothing', zip_exporter::precheck($empty, $emptycm, (int) get_admin()->id, 0));
+
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teachers = [];
+        for ($i = 0; $i <= zip_exporter::MAX_QUEUED; $i++) {
+            $teachers[] = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        }
+        foreach (array_slice($teachers, 0, zip_exporter::MAX_QUEUED) as $teacher) {
+            $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teacher->id, 0));
+            zip_exporter::queue($cm, (int) $teacher->id, 0);
+        }
+        $last = end($teachers);
+        $this->assertSame('downloadbusy', zip_exporter::precheck($gallery, $cm, (int) $last->id, 0));
+        // Asking again for a download already waiting is not refused.
+        $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teachers[0]->id, 0));
+        // Another activity has its own limit.
+        [$other, $othercm] = $this->create_gallery(['b.png']);
+        $this->assertNull(zip_exporter::precheck($other, $othercm, (int) $last->id, 0));
+    }
+
+    /**
      * Creates a gallery with teacher photographs.
      *
      * @param string[] $filenames Teacher photograph names.

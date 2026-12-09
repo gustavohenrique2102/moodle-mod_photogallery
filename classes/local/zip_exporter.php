@@ -53,6 +53,15 @@ final class zip_exporter {
     /** @var int Seconds a prepared download is kept. */
     public const KEEP_FOR = DAYSECS;
 
+    /** @var string Name of the file listing what a prepared download holds, next to it. */
+    public const MANIFEST = 'manifest.json';
+
+    /** @var int Most downloads of one activity waiting to be prepared at once. */
+    public const MAX_QUEUED = 5;
+
+    /** @var int Times the worker builds an archive again when the gallery changed meanwhile. */
+    private const BUILD_ATTEMPTS = 3;
+
     /**
      * Asks for a download to be prepared in the background.
      *
@@ -110,7 +119,7 @@ final class zip_exporter {
             false
         );
         foreach ($files as $file) {
-            if ((int) $file->get_timecreated() > time() - self::KEEP_FOR) {
+            if ($file->get_filename() !== self::MANIFEST && (int) $file->get_timecreated() > time() - self::KEEP_FOR) {
                 return $file;
             }
         }
@@ -129,8 +138,33 @@ final class zip_exporter {
      * @throws \moodle_exception When there is nothing to download or the limits are exceeded.
      */
     public static function prepare(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): stored_file {
+        for ($attempt = 1;; $attempt++) {
+            $file = self::build($gallery, $cm, $userid, $groupfilter);
+            // Checked after it is stored: a photo withdrawn while the archive was built
+            // either shows up here, or its withdrawal deletes the stored archive.
+            if (self::is_current($file, $cm, $userid)) {
+                return $file;
+            }
+            self::delete_prepared($file);
+            if ($attempt >= self::BUILD_ATTEMPTS) {
+                throw new \moodle_exception('downloadoutdated', 'mod_photogallery');
+            }
+        }
+    }
+
+    /**
+     * Builds the archive and its manifest and stores them for the user.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Only this group when positive.
+     * @return stored_file
+     */
+    private static function build(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): stored_file {
         $context = context_module::instance($cm->id);
-        $entries = self::get_entries($gallery, $cm, $userid, $groupfilter);
+        $manifest = null;
+        $entries = self::get_entries($gallery, $cm, $userid, $groupfilter, $manifest);
         if (!$entries) {
             throw new \moodle_exception('zipnothing', 'mod_photogallery');
         }
@@ -149,21 +183,136 @@ final class zip_exporter {
 
         $fs = get_file_storage();
         $path = self::group_path($groupfilter);
-        foreach ($fs->get_directory_files($context->id, 'mod_photogallery', self::FILEAREA, $userid, $path, false, false) as $old) {
-            $old->delete();
-        }
-        $file = $fs->create_file_from_pathname([
+        $fs->delete_area_files_select(
+            $context->id,
+            'mod_photogallery',
+            self::FILEAREA,
+            '= :itemid AND filepath = :path',
+            ['itemid' => $userid, 'path' => $path]
+        );
+        $record = [
             'contextid' => $context->id,
             'component' => 'mod_photogallery',
             'filearea' => self::FILEAREA,
             'itemid' => $userid,
             'filepath' => $path,
-            'filename' => self::get_filename($gallery, $context),
             'userid' => $userid,
-        ], $zippath);
+        ];
+        $fs->create_file_from_string($record + ['filename' => self::MANIFEST], json_encode($manifest));
+        $file = $fs->create_file_from_pathname($record + ['filename' => self::get_filename($gallery, $context)], $zippath);
         @unlink($zippath);
 
         return $file;
+    }
+
+    /**
+     * Whether a prepared download still matches what its user may download.
+     *
+     * Every photo in it must still be in the gallery with the same content, and
+     * every student photo must still be published and visible to the user,
+     * groups included.
+     *
+     * @param stored_file $file Prepared download.
+     * @param \cm_info $cm Course module, as seen by the user.
+     * @param int $userid Owner of the download.
+     * @return bool
+     */
+    public static function is_current(stored_file $file, \cm_info $cm, int $userid): bool {
+        global $DB;
+
+        $context = context_module::instance($cm->id);
+        if (
+            (int) $file->get_itemid() !== $userid
+            || (int) $file->get_contextid() !== (int) $context->id
+            || !has_capability('mod/photogallery:downloadall', $context, $userid)
+        ) {
+            return false;
+        }
+        $manifestfile = get_file_storage()->get_file(
+            $context->id,
+            'mod_photogallery',
+            self::FILEAREA,
+            $userid,
+            $file->get_filepath(),
+            self::MANIFEST
+        );
+        $manifest = $manifestfile ? json_decode($manifestfile->get_content(), true) : null;
+        if (!is_array($manifest) || !isset($manifest['groupid'], $manifest['teacher'], $manifest['submissions'])) {
+            return false;
+        }
+
+        $groupid = (int) $manifest['groupid'];
+        if (
+            $groupid > 0
+            && groups_get_activity_groupmode($cm) == SEPARATEGROUPS
+            && !has_capability('moodle/site:accessallgroups', $context, $userid)
+            && !groups_is_member($groupid, $userid)
+        ) {
+            return false;
+        }
+
+        $teacher = (array) $manifest['teacher'];
+        if ($teacher) {
+            [$insql, $params] = $DB->get_in_or_equal(array_keys($teacher), SQL_PARAMS_NAMED, 'hash');
+            $current = $DB->get_records_select_menu('files', "pathnamehash {$insql}", $params, '', 'pathnamehash, contenthash');
+            foreach ($teacher as $pathnamehash => $contenthash) {
+                if (($current[$pathnamehash] ?? null) !== $contenthash) {
+                    return false;
+                }
+            }
+        }
+
+        $submissions = (array) $manifest['submissions'];
+        if ($submissions) {
+            $visible = submission_manager::get_visible(
+                (object) ['id' => (int) $cm->instance],
+                $cm,
+                $userid,
+                $groupid,
+                submission_manager::STATUS_PUBLISHED,
+                0,
+                0,
+                false,
+                array_keys($submissions)
+            );
+            $files = submission_manager::get_files($context, array_keys($visible));
+            foreach ($submissions as $submissionid => $contenthash) {
+                $photo = $files[(int) $submissionid] ?? null;
+                if (!isset($visible[(int) $submissionid]) || !$photo || $photo->get_contenthash() !== $contenthash) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Deletes a prepared download and its manifest.
+     *
+     * @param stored_file $file Prepared download.
+     * @return void
+     */
+    public static function delete_prepared(stored_file $file): void {
+        get_file_storage()->delete_area_files_select(
+            $file->get_contextid(),
+            'mod_photogallery',
+            self::FILEAREA,
+            '= :itemid AND filepath = :path',
+            ['itemid' => $file->get_itemid(), 'path' => $file->get_filepath()]
+        );
+    }
+
+    /**
+     * Deletes every prepared download of an activity.
+     *
+     * Called when a photo leaves the gallery or changes, so no archive keeps it.
+     *
+     * @param \context $context Activity context.
+     * @return void
+     */
+    public static function delete_all(\context $context): void {
+        get_file_storage()->delete_area_files($context->id, 'mod_photogallery', self::FILEAREA);
     }
 
     /**
@@ -227,6 +376,55 @@ final class zip_exporter {
     }
 
     /**
+     * Checks a download request before anything is built or queued.
+     *
+     * Uses counts and sizes from the database, so a refused request costs a
+     * few queries. Teacher photos are few and come from one file area.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Only this group when positive.
+     * @return string|null Name of the string that explains the refusal, or null when it may be queued.
+     */
+    public static function precheck(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): ?string {
+        global $DB;
+
+        $context = context_module::instance($cm->id);
+        $teacher = photogallery_get_display_images($context, (int) $gallery->id);
+        [$files, $bytes] = submission_manager::measure_visible(
+            $gallery,
+            $cm,
+            $userid,
+            $groupfilter,
+            submission_manager::STATUS_PUBLISHED
+        );
+        $files += count($teacher);
+        foreach ($teacher as $file) {
+            $bytes += (int) $file->get_filesize();
+        }
+        if ($files === 0) {
+            return 'zipnothing';
+        }
+        if ($files > self::MAX_FILES || $bytes > self::MAX_BYTES) {
+            return 'ziptoolarge';
+        }
+        if (self::is_queued($cm, $userid, $groupfilter)) {
+            return null;
+        }
+        $queued = $DB->count_records_select(
+            'task_adhoc',
+            'classname = :classname AND ' . $DB->sql_like('customdata', ':customdata'),
+            [
+                'classname' => '\\' . \mod_photogallery\task\prepare_download::class,
+                'customdata' => '{"cmid":' . (int) $cm->id . ',%',
+            ]
+        );
+
+        return $queued >= self::MAX_QUEUED ? 'downloadbusy' : null;
+    }
+
+    /**
      * Makes a CSV cell safe to open in a spreadsheet.
      *
      * A cell that starts with =, +, - or @ (after spaces, or with a tab or line
@@ -249,12 +447,20 @@ final class zip_exporter {
      * @param \cm_info $cm Course module.
      * @param int $userid User downloading.
      * @param int $groupfilter Only this group when positive.
+     * @param array|null $manifest Set to the photos included, for {@see self::is_current()}.
      * @return array
      */
-    public static function get_entries(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter = 0): array {
+    public static function get_entries(
+        stdClass $gallery,
+        \cm_info $cm,
+        int $userid,
+        int $groupfilter = 0,
+        ?array &$manifest = null
+    ): array {
         $context = context_module::instance($cm->id);
         $entries = [];
         $rows = [];
+        $manifest = ['groupid' => max(0, $groupfilter), 'teacher' => [], 'submissions' => []];
         $teacherfolder = get_string('zipfolderteacher', 'mod_photogallery');
         $classfolder = get_string('zipfolderclass', 'mod_photogallery');
 
@@ -265,6 +471,7 @@ final class zip_exporter {
             $name = str_pad((string) ($index + 1), $digits, '0', STR_PAD_LEFT) . ' - ' . $file->get_filename();
             $path = self::unique_path($entries, $teacherfolder . '/' . clean_filename($name));
             $entries[$path] = $file;
+            $manifest['teacher'][$file->get_pathnamehash()] = $file->get_contenthash();
             $record = $metadata[$file->get_pathnamehash()] ?? null;
             $rows[] = [$path, '', (string) ($record->caption ?? ''), (string) ($record->alttext ?? '')];
         }
@@ -291,6 +498,7 @@ final class zip_exporter {
             $name = clean_filename($author) . ($extension !== '' ? '.' . strtolower($extension) : '');
             $path = self::unique_path($entries, $classfolder . '/' . $name);
             $entries[$path] = $file;
+            $manifest['submissions'][(int) $submission->id] = $file->get_contenthash();
             $rows[] = [$path, $author, (string) $submission->caption, (string) $submission->alttext];
         }
 

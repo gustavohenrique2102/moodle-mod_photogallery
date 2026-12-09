@@ -66,8 +66,84 @@ final class submission_manager_test extends \advanced_testcase {
         $this->assertSame(submission_manager::STATUS_PUBLISHED, (int) $submission->status);
         $this->assertSame('Me at school', $submission->caption);
         $this->assertNotNull(submission_manager::get_file($submission, $cm->context));
+        // The previews are made in the background.
+        $this->assertNull(submission_manager::get_thumbnail($submission, $cm->context, 'grid'));
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\generate_submission_previews::class);
+        ob_end_clean();
         $this->assertNotNull(submission_manager::get_thumbnail($submission, $cm->context, 'grid'));
         $this->assertNotNull(submission_manager::get_thumbnail($submission, $cm->context, 'mosaic'));
+    }
+
+    /**
+     * Previews asked for an earlier photo are not saved over a newer one.
+     */
+    public function test_previews_follow_the_current_photo(): void {
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 0]);
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
+        $file = submission_manager::get_file($submission, $cm->context);
+
+        $this->assertFalse(submission_manager::generate_thumbnails_for($cm->context, (int) $submission->id, sha1('old')));
+        $this->assertNull(submission_manager::get_thumbnail($submission, $cm->context, 'grid'));
+        $this->assertTrue(
+            submission_manager::generate_thumbnails_for($cm->context, (int) $submission->id, $file->get_contenthash())
+        );
+        $this->assertNotNull(submission_manager::get_thumbnail($submission, $cm->context, 'grid'));
+    }
+
+    /**
+     * A photo still being checked after a restore is left out of lists and counts.
+     */
+    public function test_unready_photo_is_left_out(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 0]);
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $other = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $ready = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
+        $waiting = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $other->id]);
+        $DB->set_field('photogallery_submission', 'mediaready', 0, ['id' => $waiting->id]);
+
+        $teacherid = (int) get_admin()->id;
+        $this->assertSame([(int) $ready->id], array_keys(submission_manager::get_visible($gallery, $cm, $teacherid)));
+        $this->assertSame(1, submission_manager::count_visible($gallery, $cm, $teacherid));
+        $this->assertSame(1, submission_manager::measure_visible($gallery, $cm, $teacherid)[0]);
+    }
+
+    /**
+     * Moderation lists come a page at a time, oldest first when asked, and the
+     * photos of a page are read with their own query.
+     */
+    public function test_paged_lists(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 1]);
+        $ids = [];
+        for ($i = 0; $i < 3; $i++) {
+            $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+            $id = (int) $this->generator->create_submission([
+                'photogalleryid' => $gallery->id,
+                'userid' => $student->id,
+            ])->id;
+            $DB->set_field('photogallery_submission', 'timecreated', 1000 + $i, ['id' => $id]);
+            $ids[] = $id;
+        }
+        $teacherid = (int) get_admin()->id;
+        $pending = submission_manager::STATUS_PENDING;
+
+        $first = submission_manager::get_visible($gallery, $cm, $teacherid, 0, $pending, 0, 2, true);
+        $this->assertSame([$ids[0], $ids[1]], array_keys($first));
+        $second = submission_manager::get_visible($gallery, $cm, $teacherid, 0, $pending, 2, 2, true);
+        $this->assertSame([$ids[2]], array_keys($second));
+        $this->assertSame([$ids[1]], array_keys(
+            submission_manager::get_visible($gallery, $cm, $teacherid, 0, null, 0, 0, false, [$ids[1]])
+        ));
+
+        $files = submission_manager::get_files($cm->context, [$ids[2]]);
+        $this->assertSame([$ids[2]], array_keys($files));
+        $this->assertSame(
+            submission_manager::get_file($second[$ids[2]], $cm->context)->get_id(),
+            $files[$ids[2]]->get_id()
+        );
     }
 
     /**

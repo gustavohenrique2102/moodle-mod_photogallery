@@ -148,27 +148,36 @@ if ($ispost && $returnid > 0) {
 $groupmenu = groups_print_activity_menu($cminfo, $pageurl, true);
 $groupfilter = (int) groups_get_activity_group($cminfo, true);
 
-$visible = submission_manager::get_visible($gallery, $cminfo, (int) $USER->id, $groupfilter);
-$pending = array_filter(
-    $visible,
-    static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_PENDING
-);
-$returned = array_filter(
-    $visible,
-    static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_RETURNED
-);
-$published = array_diff_key($visible, $pending, $returned);
+$statuses = [
+    'pending' => submission_manager::STATUS_PENDING,
+    'published' => submission_manager::STATUS_PUBLISHED,
+    'returned' => submission_manager::STATUS_RETURNED,
+];
+$counts = [];
+foreach ($statuses as $name => $value) {
+    $counts[$name] = submission_manager::count_visible($gallery, $cminfo, (int) $USER->id, $groupfilter, $value);
+}
 
-// The queue shows the oldest request first.
-$pending = array_reverse($pending, true);
+// One page of the chosen list; the queue shows the oldest request first.
+$page = max(0, optional_param('page', 0, PARAM_INT));
+$perpage = \mod_photogallery\output\moderation::PER_PAGE;
+$submissions = submission_manager::get_visible(
+    $gallery,
+    $cminfo,
+    (int) $USER->id,
+    $groupfilter,
+    $statuses[$status],
+    $page * $perpage,
+    $perpage,
+    $status === 'pending'
+);
 
-$lists = ['pending' => $pending, 'published' => $published, 'returned' => $returned];
 $renderable = new \mod_photogallery\output\moderation(
     $gallery,
     $context,
-    $lists[$status],
+    $submissions,
     $status,
-    array_map('count', $lists)
+    $counts
 );
 
 echo $OUTPUT->header();
@@ -176,4 +185,5 @@ echo $OUTPUT->heading(get_string('editmetadata', 'mod_photogallery'));
 echo \mod_photogallery\output\manage_nav::render($cminfo, 'moderate');
 echo $groupmenu;
 echo $OUTPUT->render($renderable);
+echo $OUTPUT->paging_bar($counts[$status], $page, $perpage, $pageurl);
 echo $OUTPUT->footer();

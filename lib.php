@@ -1080,7 +1080,11 @@ function photogallery_pluginfile(
         $itemid = (int) array_shift($args);
         $filename = (string) array_pop($args);
         $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
-        if ($itemid !== (int) $USER->id || !has_capability('mod/photogallery:downloadall', $context)) {
+        if (
+            $itemid !== (int) $USER->id
+            || $filename === \mod_photogallery\local\zip_exporter::MANIFEST
+            || !has_capability('mod/photogallery:downloadall', $context)
+        ) {
             return false;
         }
         $file = get_file_storage()->get_file($context->id, 'mod_photogallery', $filearea, $itemid, $filepath, $filename);
@@ -1089,6 +1093,12 @@ function photogallery_pluginfile(
             || $file->is_directory()
             || (int) $file->get_timecreated() <= time() - \mod_photogallery\local\zip_exporter::KEEP_FOR
         ) {
+            return false;
+        }
+        // What the user may download now, not what they could when it was built.
+        $cminfo = get_fast_modinfo($course, $itemid)->get_cm($cm->id);
+        if (!\mod_photogallery\local\zip_exporter::is_current($file, $cminfo, $itemid)) {
+            \mod_photogallery\local\zip_exporter::delete_prepared($file);
             return false;
         }
         \core\session\manager::write_close();

@@ -36,6 +36,9 @@ use stdClass;
  * Lists pending or published student photos with moderation actions.
  */
 final class moderation implements renderable, templatable {
+    /** @var int Photos on one page of a list. */
+    public const PER_PAGE = 30;
+
     /**
      * Constructor.
      *
@@ -78,10 +81,15 @@ final class moderation implements renderable, templatable {
             (int) $USER->id,
             'grid'
         );
+        $files = submission_manager::get_files($this->context, array_keys($this->submissions));
         foreach ($items as $item) {
             $item->deleteurl = (new moodle_url($item->deleteurl, ['returnto' => 'moderate']))->out(false);
             // Each decision carries the version shown here.
-            $item->revision = submission_manager::get_revision($this->submissions[$item->id], $this->context);
+            $item->revision = submission_manager::get_revision(
+                $this->submissions[$item->id],
+                $this->context,
+                $files[(int) $item->id] ?? null
+            );
         }
 
         $ispending = $this->status === 'pending';

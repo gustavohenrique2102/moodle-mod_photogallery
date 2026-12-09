@@ -144,6 +144,8 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
         $data->photogalleryid = $this->newphotogalleryid;
         $data->userid = $userid;
         $data->groupid = empty($data->groupid) ? 0 : (int) $this->get_mappingid('group', $data->groupid);
+        // Shown once the background task has checked the restored photo.
+        $data->mediaready = 0;
 
         $newid = $DB->insert_record('photogallery_submission', $data);
         $this->set_mapping('photogallery_submission', $oldid, $newid, true);

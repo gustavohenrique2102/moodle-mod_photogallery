@@ -397,6 +397,52 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * A ZIP is not imported for a teacher who may no longer edit the activity,
+     * and it is not kept either.
+     */
+    public function test_background_import_checks_the_sender_again(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $this->setUser($teacher);
+        $gallery = $this->getDataGenerator()->create_module('photogallery', [
+            'course' => $course->id,
+            'images' => $this->create_draft_area(['photo-a.png' => $this->png_one()]),
+            'importzip' => $this->create_zip_draft(['photo-z.png' => $this->png_two()]),
+        ]);
+        $context = \core\context\module::instance($gallery->cmid);
+        $this->setAdminUser();
+        $role = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        role_unassign($role, $teacher->id, \core\context\course::instance($course->id)->id);
+
+        $sink = $this->redirectMessages();
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\import_zip::class);
+        ob_end_clean();
+
+        $this->assertSame(['photo-a.png'], array_keys($this->index_files_by_name(photogallery_get_images($context))));
+        $this->assertSame(0, photogallery_count_queued_imports($context));
+        $this->assertCount(0, $sink->get_messages());
+    }
+
+    /**
+     * Only the plugin's own checks reject media for good; storage, database and
+     * lock failures are tried again.
+     */
+    public function test_failure_kinds(): void {
+        $this->assertTrue(\mod_photogallery\local\failure::is_permanent(
+            new \moodle_exception('invalidzip', 'mod_photogallery')
+        ));
+        $this->assertFalse(\mod_photogallery\local\failure::is_permanent(
+            new \moodle_exception('medialockfailed', 'mod_photogallery')
+        ));
+        $this->assertFalse(\mod_photogallery\local\failure::is_permanent(new \dml_read_exception('timeout')));
+        $this->assertFalse(\mod_photogallery\local\failure::is_permanent(new \file_exception('storedfilecannotread')));
+        $this->assertFalse(\mod_photogallery\local\failure::is_permanent(new \RuntimeException('disk')));
+    }
+
+    /**
      * Tests complete deletion of records, metadata and files.
      */
     public function test_delete_instance_removes_records_metadata_and_files(): void {

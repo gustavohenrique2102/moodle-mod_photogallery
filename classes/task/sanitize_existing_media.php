@@ -27,6 +27,7 @@ namespace mod_photogallery\task;
 use core\context\module as context_module;
 use core\task\adhoc_task;
 use core\task\manager;
+use mod_photogallery\local\failure;
 use mod_photogallery\local\image_validator;
 use mod_photogallery\local\media_lock;
 use mod_photogallery\local\metadata_manager;
@@ -91,6 +92,7 @@ final class sanitize_existing_media extends adhoc_task {
 
         $lastid = $afterid;
         $filestorage = get_file_storage();
+        $retry = [];
 
         foreach ($galleries as $gallery) {
             $lastid = (int) $gallery->id;
@@ -152,8 +154,11 @@ final class sanitize_existing_media extends adhoc_task {
                                 unset($ignored);
                             }
                             // A rejected image stays hidden; any other error is tried again on the next run.
-                            $kind = $exception instanceof moodle_exception
-                                && !$exception instanceof \dml_exception ? 'rejected' : 'will retry';
+                            $permanent = failure::is_permanent($exception);
+                            $kind = $permanent ? 'rejected' : 'will retry';
+                            if (!$permanent) {
+                                $retry[(int) $gallery->id] = (int) $gallery->id;
+                            }
                             mtrace(
                                 'Photo gallery media not sanitised (' . $kind . '): gallery ' . $gallery->id
                                 . ', ' . $filearea . ' file ' . $file->get_id()
@@ -183,7 +188,15 @@ final class sanitize_existing_media extends adhoc_task {
             }
         }
 
+        if ($targetgalleryid > 0 && $retry) {
+            // Failing the task makes Moodle run it again later, with a growing delay.
+            throw new moodle_exception('mediaretry', 'mod_photogallery');
+        }
         if ($targetgalleryid <= 0) {
+            // The scan moves on; each gallery with a failure gets its own task to try again.
+            foreach ($retry as $galleryid) {
+                self::queue_gallery($galleryid);
+            }
             self::queue($lastid);
         }
     }

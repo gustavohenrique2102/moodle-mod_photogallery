@@ -25,6 +25,7 @@
 namespace mod_photogallery\task;
 
 use core\task\adhoc_task;
+use mod_photogallery\local\failure;
 use mod_photogallery\local\media_lock;
 use mod_photogallery\local\metadata_manager;
 use mod_photogallery\local\notifier;
@@ -33,7 +34,8 @@ use mod_photogallery\local\zip_importer;
 /**
  * Extracts, checks and re-encodes the photos of a ZIP file, then adds them to the gallery.
  *
- * The ZIP file is kept in the activity until this task ends, whatever the outcome.
+ * The ZIP file is kept in the activity until it is imported or rejected for good;
+ * after any other failure the task is tried again with it.
  */
 class import_zip extends adhoc_task {
     /** @var string File area holding the ZIP files waiting to be imported. */
@@ -59,7 +61,18 @@ class import_zip extends adhoc_task {
             return;
         }
 
+        // The teacher must still be allowed to change the activity when the photos go in.
         $user = \core_user::get_user((int) $this->get_userid());
+        if (
+            !$user
+            || $user->deleted
+            || $user->suspended
+            || !has_capability('moodle/course:manageactivities', $context, $user)
+        ) {
+            mtrace('Photo gallery ' . $cm->instance . ': ZIP import dropped, its sender may no longer edit the activity');
+            $zip->delete();
+            return;
+        }
         $course = get_course($cm->course);
         $cminfo = get_fast_modinfo($course)->get_cm($cm->id);
         $gallery = $DB->get_record('photogallery', ['id' => $cm->instance], '*', MUST_EXIST);
@@ -68,17 +81,30 @@ class import_zip extends adhoc_task {
         $error = null;
         $lock = media_lock::acquire((int) $cm->id);
         try {
-            $count = zip_importer::import($zip, $context, $course);
-            if ($count > 0) {
-                metadata_manager::reconcile_files((int) $gallery->id, $context, true);
-                metadata_manager::sync_sortorder_from_files((int) $gallery->id, $context);
+            try {
+                $count = zip_importer::import($zip, $context, $course);
+            } catch (\Throwable $exception) {
+                if (!failure::is_permanent($exception)) {
+                    // Nothing was added; the ZIP is kept for the next attempt of this task.
+                    throw $exception;
+                }
+                // A ZIP that breaks the rules is not tried again; the teacher is told why.
+                $error = $exception->getMessage();
             }
-        } catch (\moodle_exception $exception) {
-            // A ZIP that breaks the rules is not tried again; the teacher is told why.
-            $error = $exception->getMessage();
+            // Imported or rejected: either way this ZIP is done.
+            $zip->delete();
+            if ($count > 0) {
+                try {
+                    metadata_manager::reconcile_files((int) $gallery->id, $context, true);
+                    metadata_manager::sync_sortorder_from_files((int) $gallery->id, $context);
+                } catch (\Throwable $exception) {
+                    // The photos are in; their records are made by the media check instead.
+                    mtrace('Photo gallery ' . $gallery->id . ': photo records left for later: ' . $exception->getMessage());
+                    sanitize_existing_media::queue_gallery((int) $gallery->id);
+                }
+            }
         } finally {
             $lock->release();
-            $zip->delete();
         }
 
         if ($count > 0) {
@@ -86,8 +112,6 @@ class import_zip extends adhoc_task {
             rebuild_course_cache($course->id, true);
         }
         mtrace('Photo gallery ' . $gallery->id . ': ' . ($error ?? $count . ' photo(s) imported'));
-        if ($user && !$user->deleted) {
-            notifier::import_finished($user, $cminfo, $count, $error);
-        }
+        notifier::import_finished($user, $cminfo, $count, $error);
     }
 }
