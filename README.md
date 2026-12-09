@@ -83,7 +83,9 @@ or 2 GB; for a larger gallery, pick a group first. The request is checked
 against these limits before anything is built. Asking again while a download
 is being prepared does not start a second one, and at most 5 downloads of one
 activity wait to be prepared at a time. Each user keeps one prepared file per
-activity: preparing another, for any group, replaces it.
+activity: preparing another, for any group, replaces it. One user's
+downloads are built one at a time, so two requests for different groups end
+with the newer file instead of removing each other.
 
 A prepared file is checked again each time it is downloaded: if a photo in it
 was sent back, deleted, or changed, its author name, caption, or alternative

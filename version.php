@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_photogallery';
-$plugin->version = 2026121301;
+$plugin->version = 2026121302;
 $plugin->requires = 2026042000;
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v2.5.1';
+$plugin->release = 'v2.5.2';

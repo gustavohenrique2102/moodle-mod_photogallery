@@ -521,6 +521,42 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * One build at a time per user and activity: two builds checked together
+     * would each remove the other. While one runs, another task waits, then
+     * fails as a temporary error and runs again later; the earlier download stays.
+     */
+    public function test_builds_of_one_user_do_not_overlap(): void {
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $userid = (int) $teacher->id;
+        $first = zip_exporter::prepare($gallery, $cm, $userid, 0);
+
+        // Another process is building for the same user. PostgreSQL locks are
+        // re-entrant within one connection, so file locks stand in for two processes.
+        set_config('lock_factory', '\\core\\lock\\file_lock_factory');
+        $lock = \core\lock\lock_config::get_lock_factory('mod_photogallery_export')
+            ->get_lock('build:' . $cm->id . ':' . $userid, 0);
+        $this->assertNotFalse($lock);
+        $task = new \mod_photogallery\task\prepare_download();
+        $task->set_userid($userid);
+        $task->set_custom_data((object) ['cmid' => (int) $cm->id, 'groupid' => 0]);
+        try {
+            $task->execute();
+            $this->fail('A second build ran while the first one held the lock.');
+        } catch (\moodle_exception $exception) {
+            $this->assertSame('medialockfailed', $exception->errorcode);
+            $this->assertFalse(\mod_photogallery\local\failure::is_permanent($exception));
+        } finally {
+            $lock->release();
+        }
+        $this->assertEquals($first->get_id(), zip_exporter::get_prepared($cm->context, $userid, 0)->get_id());
+
+        // Another user is not held up.
+        $other = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $this->assertNotNull(zip_exporter::prepare($gallery, $cm, (int) $other->id, 0));
+    }
+
+    /**
      * The cleanup of abandoned imports moves on past files still waiting for their task.
      */
     public function test_import_cleanup_moves_past_waiting_files(): void {

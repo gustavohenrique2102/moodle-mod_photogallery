@@ -149,9 +149,33 @@ final class zip_exporter {
      * @param int $userid User downloading.
      * @param int $groupfilter Only this group when positive.
      * @return stored_file
-     * @throws \moodle_exception When there is nothing to download or the limits are exceeded.
+     * @throws \moodle_exception When there is nothing to download or the limits are exceeded,
+     *     or medialockfailed when another build of the same user is still running.
      */
     public static function prepare(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): stored_file {
+        // One build at a time per user and activity: two builds checked together
+        // would each remove the other. A second one waits, or fails with
+        // medialockfailed and its task runs again later.
+        $lock = self::lock('build:' . $cm->id . ':' . $userid);
+        try {
+            return self::build_checked($gallery, $cm, $userid, $groupfilter);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Builds until a build passes its final check, then keeps it.
+     *
+     * Called with the user's build lock held.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Only this group when positive.
+     * @return stored_file
+     */
+    private static function build_checked(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): stored_file {
         for ($attempt = 1;; $attempt++) {
             $file = self::build($gallery, $cm, $userid, $groupfilter);
             // Checked after it is stored: a photo withdrawn while the archive was built
