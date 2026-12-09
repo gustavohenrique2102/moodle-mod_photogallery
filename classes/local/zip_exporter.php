@@ -59,6 +59,9 @@ final class zip_exporter {
     /** @var int Most downloads of one activity waiting to be prepared at once. */
     public const MAX_QUEUED = 5;
 
+    /** @var string Condition on task_adhoc for tasks Moodle has not given up on after repeated failures. */
+    public const LIVE_TASK = '(attemptsavailable IS NULL OR attemptsavailable > 0)';
+
     /** @var int Times the worker builds an archive again when the gallery changed meanwhile. */
     private const BUILD_ATTEMPTS = 3;
 
@@ -91,7 +94,8 @@ final class zip_exporter {
 
         return $DB->record_exists_select(
             'task_adhoc',
-            'classname = :classname AND userid = :userid AND ' . $DB->sql_compare_text('customdata', 255) . ' = :customdata',
+            'classname = :classname AND userid = :userid AND ' . self::LIVE_TASK
+                . ' AND ' . $DB->sql_compare_text('customdata', 255) . ' = :customdata',
             [
                 'classname' => '\\' . \mod_photogallery\task\prepare_download::class,
                 'userid' => $userid,
@@ -183,13 +187,8 @@ final class zip_exporter {
 
         $fs = get_file_storage();
         $path = self::group_path($groupfilter);
-        $fs->delete_area_files_select(
-            $context->id,
-            'mod_photogallery',
-            self::FILEAREA,
-            '= :itemid AND filepath = :path',
-            ['itemid' => $userid, 'path' => $path]
-        );
+        // One prepared download per user and activity: a new one replaces any other group's.
+        $fs->delete_area_files($context->id, 'mod_photogallery', self::FILEAREA, $userid);
         $record = [
             'contextid' => $context->id,
             'component' => 'mod_photogallery',
@@ -344,6 +343,46 @@ final class zip_exporter {
     }
 
     /**
+     * Deletes ZIP files of teacher imports that no task will import any more.
+     *
+     * A file stays while its import task is waiting or being tried again; once
+     * Moodle gives up on the task after repeated failures, the file is removed
+     * a day after it was uploaded.
+     *
+     * @return int Files deleted.
+     */
+    public static function delete_abandoned_imports(): int {
+        global $DB;
+
+        $records = $DB->get_records_select(
+            'files',
+            "component = 'mod_photogallery' AND filearea = :area AND filename <> '.' AND timecreated < :before",
+            ['area' => \mod_photogallery\task\import_zip::FILEAREA, 'before' => time() - DAYSECS],
+            '',
+            'id'
+        );
+        $fs = get_file_storage();
+        $deleted = 0;
+        foreach ($records as $record) {
+            $waiting = $DB->record_exists_select(
+                'task_adhoc',
+                'classname = :classname AND ' . self::LIVE_TASK . ' AND ' . $DB->sql_like('customdata', ':customdata'),
+                [
+                    'classname' => '\\' . \mod_photogallery\task\import_zip::class,
+                    'customdata' => '%"fileid":' . (int) $record->id . '}',
+                ]
+            );
+            $file = $waiting ? null : $fs->get_file_by_id($record->id);
+            if ($file) {
+                $file->delete();
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Folder of the prepared download for a group.
      *
      * @param int $groupfilter Group, 0 for all.
@@ -414,7 +453,7 @@ final class zip_exporter {
         }
         $queued = $DB->count_records_select(
             'task_adhoc',
-            'classname = :classname AND ' . $DB->sql_like('customdata', ':customdata'),
+            'classname = :classname AND ' . self::LIVE_TASK . ' AND ' . $DB->sql_like('customdata', ':customdata'),
             [
                 'classname' => '\\' . \mod_photogallery\task\prepare_download::class,
                 'customdata' => '{"cmid":' . (int) $cm->id . ',%',

@@ -116,7 +116,8 @@ final class zip_importer {
             'galleryzip_'
         );
         if (!$zippath) {
-            throw new moodle_exception('invalidzip', 'mod_photogallery');
+            // Unreadable storage says nothing about the file itself: it is tried again, not rejected.
+            throw new \file_exception('storedfilecannotread', '', $zipfile->get_filename());
         }
 
         try {
@@ -450,7 +451,8 @@ final class zip_importer {
                 'galleryzip_'
             );
             if (!$zippath) {
-                throw new moodle_exception('invalidzip', 'mod_photogallery');
+                // Unreadable storage says nothing about the file itself: it is tried again, not rejected.
+                throw new \file_exception('storedfilecannotread', '', $zipfile->get_filename());
             }
 
             $entries = self::inspect_archive(

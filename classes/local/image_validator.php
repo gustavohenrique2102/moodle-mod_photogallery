@@ -169,7 +169,8 @@ final class image_validator {
         );
 
         if (!$temporarypath) {
-            self::throw_invalid_image($file->get_filename(), $zipcontext);
+            // Unreadable storage says nothing about the file itself: it is tried again, not rejected.
+            throw new \file_exception('storedfilecannotread', '', $file->get_filename());
         }
 
         try {
@@ -319,7 +320,8 @@ final class image_validator {
                     'imagesource_'
                 );
                 if (!$sourcepath) {
-                    self::throw_invalid_image($file->get_filename());
+                    // Unreadable storage says nothing about the file itself: it is tried again, not rejected.
+                    throw new \file_exception('storedfilecannotread', '', $file->get_filename());
                 }
 
                 $destination = $temporarydirectory . DIRECTORY_SEPARATOR . $file->get_id();
@@ -502,7 +504,8 @@ final class image_validator {
                 'imagesource_'
             );
             if (!$sourcepath) {
-                self::throw_invalid_image($file->get_filename());
+                // Unreadable storage says nothing about the file itself: it is tried again, not rejected.
+                throw new \file_exception('storedfilecannotread', '', $file->get_filename());
             }
 
             $temporarydirectory = make_temp_directory(

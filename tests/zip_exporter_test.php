@@ -329,6 +329,91 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * A download task Moodle gave up on no longer counts as waiting, so the user
+     * can ask again and the activity limit is not used up.
+     */
+    public function test_abandoned_download_task_does_not_block(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        zip_exporter::queue($cm, (int) $teacher->id, 0);
+        $this->assertTrue(zip_exporter::is_queued($cm, (int) $teacher->id, 0));
+        $DB->set_field('task_adhoc', 'attemptsavailable', 0, ['userid' => $teacher->id]);
+        $this->assertFalse(zip_exporter::is_queued($cm, (int) $teacher->id, 0));
+
+        for ($i = 0; $i < zip_exporter::MAX_QUEUED; $i++) {
+            $other = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+            zip_exporter::queue($cm, (int) $other->id, 0);
+        }
+        $DB->set_field_select('task_adhoc', 'attemptsavailable', 0, 'id > 0');
+        $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teacher->id, 0));
+    }
+
+    /**
+     * A user keeps one prepared download per activity.
+     */
+    public function test_one_prepared_download_per_user(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['a.png'], [], SEPARATEGROUPS);
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        zip_exporter::prepare($gallery, $cm, (int) $teacher->id, (int) $group->id);
+
+        $this->assertNull(zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0));
+        $this->assertNotNull(zip_exporter::get_prepared($cm->context, (int) $teacher->id, (int) $group->id));
+        $this->assertSame(2, $DB->count_records_select(
+            'files',
+            "contextid = ? AND filearea = ? AND filename <> '.'",
+            [$cm->context->id, zip_exporter::FILEAREA]
+        ));
+    }
+
+    /**
+     * A teacher ZIP whose import task was given up is removed after a day; one
+     * still waiting is kept.
+     */
+    public function test_abandoned_imports_are_removed(): void {
+        global $DB;
+        [, $cm] = $this->create_gallery([]);
+        $fs = get_file_storage();
+        $files = [];
+        foreach (['waiting', 'abandoned'] as $name) {
+            $files[$name] = $fs->create_file_from_string([
+                'contextid' => $cm->context->id,
+                'component' => 'mod_photogallery',
+                'filearea' => \mod_photogallery\task\import_zip::FILEAREA,
+                'itemid' => 0,
+                'filepath' => '/',
+                'filename' => $name . '.zip',
+            ], 'zip');
+            $task = new \mod_photogallery\task\import_zip();
+            $task->set_custom_data((object) ['cmid' => (int) $cm->id, 'fileid' => (int) $files[$name]->get_id()]);
+            \core\task\manager::queue_adhoc_task($task);
+        }
+        $DB->set_field_select(
+            'files',
+            'timecreated',
+            time() - DAYSECS - 1,
+            'filearea = ?',
+            [\mod_photogallery\task\import_zip::FILEAREA]
+        );
+        $DB->set_field_select(
+            'task_adhoc',
+            'attemptsavailable',
+            0,
+            $DB->sql_like('customdata', '?'),
+            ['%"fileid":' . $files['abandoned']->get_id() . '}']
+        );
+
+        $this->assertSame(1, zip_exporter::delete_abandoned_imports());
+        $this->assertNotFalse($fs->get_file_by_id($files['waiting']->get_id()));
+        $this->assertFalse($fs->get_file_by_id($files['abandoned']->get_id()));
+    }
+
+    /**
      * Creates a gallery with teacher photographs.
      *
      * @param string[] $filenames Teacher photograph names.

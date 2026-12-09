@@ -898,7 +898,7 @@ function photogallery_count_unpublished_media(context_module $context): int {
 }
 
 /**
- * Renders a notice about photographs that are stored but hidden, for managers.
+ * Renders notices about photographs that are stored but hidden, for managers.
  *
  * @param context_module $context Activity module context.
  * @return string Notification HTML, or an empty string.
@@ -909,14 +909,43 @@ function photogallery_unpublished_media_notice(context_module $context): string 
     if (!has_capability('mod/photogallery:manage', $context)) {
         return '';
     }
+    $html = '';
     $count = photogallery_count_unpublished_media($context);
-    if ($count === 0) {
-        return '';
+    if ($count > 0) {
+        $html .= $OUTPUT->notification(
+            get_string('unpublishedmedia', 'mod_photogallery', $count),
+            \core\output\notification::NOTIFY_WARNING,
+            false
+        );
     }
-    return $OUTPUT->notification(
-        get_string('unpublishedmedia', 'mod_photogallery', $count),
-        \core\output\notification::NOTIFY_WARNING,
-        false
+    // Student photos restored from a backup and not checked yet.
+    $unready = photogallery_count_unready_submissions($context);
+    if ($unready > 0) {
+        $html .= $OUTPUT->notification(
+            get_string('unreadystudentphotos', 'mod_photogallery', $unready),
+            \core\output\notification::NOTIFY_WARNING,
+            false
+        );
+    }
+
+    return $html;
+}
+
+/**
+ * Counts student photos hidden until a background task has checked them.
+ *
+ * @param context_module $context Activity module context.
+ * @return int
+ */
+function photogallery_count_unready_submissions(context_module $context): int {
+    global $DB;
+
+    return $DB->count_records_sql(
+        'SELECT COUNT(1)
+           FROM {photogallery_submission} s
+           JOIN {course_modules} cm ON cm.instance = s.photogalleryid
+          WHERE cm.id = :cmid AND s.mediaready = 0',
+        ['cmid' => $context->instanceid]
     );
 }
 

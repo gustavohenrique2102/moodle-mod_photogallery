@@ -979,13 +979,19 @@ final class submission_manager {
     /**
      * Creates the grid and mosaic previews of a stored photo.
      *
-     * A failure leaves no preview, and a light placeholder is shown instead.
+     * The photo has been checked already, so a failure means it could not be
+     * read now: it is reported as a storage failure, to be tried again.
      *
      * @param stored_file $file Stored student photo.
      * @return void
+     * @throws \file_exception When no preview could be made.
      */
     public static function generate_thumbnails(stored_file $file): void {
-        self::save_thumbnails((int) $file->get_contextid(), (int) $file->get_itemid(), self::render_thumbnails($file));
+        $previews = self::render_thumbnails($file);
+        if (!$previews) {
+            throw new \file_exception('storedfilecannotread', '', $file->get_filename());
+        }
+        self::save_thumbnails((int) $file->get_contextid(), (int) $file->get_itemid(), $previews);
     }
 
     /**
@@ -1004,6 +1010,10 @@ final class submission_manager {
             return false;
         }
         $previews = self::render_thumbnails($file);
+        if (!$previews) {
+            // The photo was checked when it was stored, so this is a reading or memory failure: try again later.
+            throw new \file_exception('storedfilecannotread', '', $file->get_filename());
+        }
 
         $lock = media_lock::acquire((int) $context->instanceid);
         try {

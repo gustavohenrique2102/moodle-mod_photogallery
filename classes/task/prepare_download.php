@@ -25,6 +25,7 @@
 namespace mod_photogallery\task;
 
 use core\task\adhoc_task;
+use mod_photogallery\local\failure;
 use mod_photogallery\local\notifier;
 use mod_photogallery\local\zip_exporter;
 use moodle_url;
@@ -64,7 +65,11 @@ class prepare_download extends adhoc_task {
 
         try {
             zip_exporter::prepare($gallery, $cminfo, $userid, $groupid);
-        } catch (\moodle_exception $exception) {
+        } catch (\Throwable $exception) {
+            if (!failure::is_permanent($exception)) {
+                // A storage or database failure: Moodle runs this task again later.
+                throw $exception;
+            }
             notifier::download_finished($user, $cminfo, $url, $exception->getMessage());
             return;
         }

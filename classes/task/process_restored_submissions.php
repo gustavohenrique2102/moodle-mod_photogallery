@@ -37,13 +37,17 @@ use stored_file;
  * Each run handles {@see self::BATCH} photos and queues the next batch. A photo
  * already checked and with its previews, for example one the student replaced
  * meanwhile, is skipped.
- * A photo that is not a valid image is deleted, as it could never be shown. Any
- * other failure, such as storage or database trouble, keeps the photo and fails
- * the run, so Moodle tries the same batch again later.
+ * A photo that is not a valid image is deleted, as it could never be shown. A
+ * photo that fails for another reason, such as storage or database trouble, is
+ * kept hidden and tried again by a separate task, a few times with a growing
+ * delay, while the batches go on.
  */
 class process_restored_submissions extends adhoc_task {
     /** @var int Photos handled by one run. */
     public const BATCH = 25;
+
+    /** @var int Times a photo that fails for a temporary reason is tried again. */
+    public const MAX_RETRIES = 5;
 
     /**
      * Queues the next batch of a gallery.
@@ -59,7 +63,23 @@ class process_restored_submissions extends adhoc_task {
     }
 
     /**
-     * Handles one batch.
+     * Queues another try for photos that failed for a temporary reason.
+     *
+     * @param int $cmid Course module ID.
+     * @param int[] $ids Submission IDs.
+     * @param int $retry Number of this try, from 1.
+     * @return void
+     */
+    public static function queue_retry(int $cmid, array $ids, int $retry): void {
+        $task = new self();
+        $task->set_custom_data((object) ['cmid' => $cmid, 'ids' => array_values($ids), 'retry' => $retry]);
+        // 10 minutes, then 20, 40...
+        $task->set_next_run_time(time() + 10 * MINSECS * (2 ** ($retry - 1)));
+        \core\task\manager::queue_adhoc_task($task);
+    }
+
+    /**
+     * Handles one batch, or one retry.
      *
      * @return void
      */
@@ -72,19 +92,36 @@ class process_restored_submissions extends adhoc_task {
             return;
         }
         $context = \core\context\module::instance($cm->id);
+        $retry = (int) ($data->retry ?? 0);
         $afterid = (int) ($data->afterid ?? 0);
 
-        $submissions = $DB->get_records_select(
-            'photogallery_submission',
-            'photogalleryid = :galleryid AND id > :afterid',
-            ['galleryid' => $cm->instance, 'afterid' => $afterid],
-            'id ASC',
-            '*',
-            0,
-            self::BATCH
-        );
+        if ($retry > 0) {
+            $ids = array_map('intval', (array) ($data->ids ?? []));
+            if (!$ids) {
+                return;
+            }
+            [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
+            $params['galleryid'] = $cm->instance;
+            $submissions = $DB->get_records_select(
+                'photogallery_submission',
+                "photogalleryid = :galleryid AND id {$insql}",
+                $params,
+                'id ASC'
+            );
+        } else {
+            $submissions = $DB->get_records_select(
+                'photogallery_submission',
+                'photogalleryid = :galleryid AND id > :afterid',
+                ['galleryid' => $cm->instance, 'afterid' => $afterid],
+                'id ASC',
+                '*',
+                0,
+                self::BATCH
+            );
+        }
 
         $lastid = $afterid;
+        $failed = [];
         foreach ($submissions as $submission) {
             $lastid = (int) $submission->id;
             $lock = media_lock::acquire((int) $cm->id);
@@ -107,10 +144,11 @@ class process_restored_submissions extends adhoc_task {
                     self::mark_ready($submission);
                 } catch (\Throwable $exception) {
                     if (!failure::is_permanent($exception)) {
-                        // Kept as it is; this batch runs again later from the same place.
+                        // Kept hidden and tried again later; the other photos go on.
                         mtrace('Photo gallery restored photo ' . $submission->id . ' will be tried again: '
                             . $exception->getMessage());
-                        throw $exception;
+                        $failed[] = (int) $submission->id;
+                        continue;
                     }
                     // Not a readable image: it could never be shown.
                     mtrace('Photo gallery restored photo ' . $submission->id . ' removed: ' . $exception->getMessage());
@@ -122,8 +160,17 @@ class process_restored_submissions extends adhoc_task {
             }
         }
 
-        if (count($submissions) === self::BATCH) {
+        if ($retry === 0 && count($submissions) === self::BATCH) {
             self::queue((int) $cm->id, $lastid);
+        }
+        if ($failed) {
+            if ($retry < self::MAX_RETRIES) {
+                self::queue_retry((int) $cm->id, $failed, $retry + 1);
+            } else {
+                // Managers see how many restored photos are still hidden.
+                mtrace('Photo gallery restored photo(s) ' . implode(', ', $failed) . ' left hidden after '
+                    . self::MAX_RETRIES . ' retries');
+            }
         }
     }
 

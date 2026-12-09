@@ -82,7 +82,8 @@ the group selected on the gallery page. A download holds at most 1,000 photos
 or 2 GB; for a larger gallery, pick a group first. The request is checked
 against these limits before anything is built. Asking again while a download
 is being prepared does not start a second one, and at most 5 downloads of one
-activity wait to be prepared at a time.
+activity wait to be prepared at a time. Each user keeps one prepared file per
+activity: preparing another, for any group, replaces it.
 
 A prepared file is checked again each time it is downloaded: if a photo in it
 was sent back, deleted, or changed, or the user lost access to its group, the
@@ -148,10 +149,12 @@ only costs one image check; until the previews exist, a placeholder is shown.
 Student photos restored from a backup are re-encoded and get their previews in
 the background, in batches. They are left out of the gallery, its counts, and
 downloads until they have been checked; a restored file that is not a valid
-image is removed. A storage or database failure never removes a photo: the
-task is tried again later, and a teacher's ZIP import is kept until it is
-imported or rejected. A ZIP import is dropped if its sender may no longer edit
-the activity when it runs.
+image is removed. A photo that cannot be read, or fails because of the
+database, is never removed: it stays hidden, managers see how many are waiting,
+and it is tried again up to 5 times with a growing delay. A teacher's ZIP
+import is kept until it is imported or rejected; a ZIP whose import Moodle
+gave up on after repeated failures is removed a day after upload. A ZIP import
+is dropped if its sender may no longer edit the activity when it runs.
 
 The class photos list in **Manage gallery > Class photos** shows 30 photos per
 page. In the photo viewer the preview strip shows the photos around the current

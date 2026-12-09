@@ -41,11 +41,12 @@ class cleanup_downloads extends scheduled_task {
     }
 
     /**
-     * Deletes the expired downloads.
+     * Deletes the expired downloads and the ZIP imports no task will finish.
      *
      * @return void
      */
     public function execute(): void {
         mtrace('Photo gallery downloads deleted: ' . zip_exporter::delete_expired());
+        mtrace('Photo gallery abandoned ZIP imports deleted: ' . zip_exporter::delete_abandoned_imports());
     }
 }

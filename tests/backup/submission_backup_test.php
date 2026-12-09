@@ -86,6 +86,42 @@ final class submission_backup_test extends \advanced_testcase {
     }
 
     /**
+     * A restored photo that cannot be read is kept hidden and tried again later,
+     * not removed, and managers are told it is waiting.
+     */
+    public function test_unreadable_restored_photo_is_kept_for_later(): void {
+        global $DB;
+
+        [$course] = $this->create_course_with_photo();
+        $newcourseid = $this->backup_and_restore($course, true);
+        $gallery = $DB->get_record('photogallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $newcourseid);
+        $context = \core\context\module::instance($cm->id);
+        $submission = $DB->get_record('photogallery_submission', ['photogalleryid' => $gallery->id], '*', MUST_EXIST);
+
+        // The stored content goes missing, as with a storage outage.
+        $file = submission_manager::get_file($submission, $context);
+        $path = get_file_storage()->get_file_system()->get_remote_path_from_storedfile($file);
+        $this->assertTrue(unlink($path));
+
+        ob_start();
+        @$this->runAdhocTasks(\mod_photogallery\task\process_restored_submissions::class);
+        ob_end_clean();
+
+        $this->assertTrue($DB->record_exists('photogallery_submission', ['id' => $submission->id, 'mediaready' => 0]));
+        $this->assertNotNull(submission_manager::get_file($submission, $context));
+        $this->assertSame(1, photogallery_count_unready_submissions($context));
+        $this->assertStringContainsString('1 student photo(s)', photogallery_unpublished_media_notice($context));
+        $retry = $DB->get_record_select(
+            'task_adhoc',
+            'classname = ? AND ' . $DB->sql_like('customdata', '?'),
+            ['\\' . \mod_photogallery\task\process_restored_submissions::class, '%"retry":1%']
+        );
+        $this->assertNotEmpty($retry);
+        $this->assertGreaterThan(time(), (int) $retry->nextruntime);
+    }
+
+    /**
      * A restored photo that is not a valid image is removed by the background task.
      */
     public function test_invalid_restored_photo_is_removed(): void {

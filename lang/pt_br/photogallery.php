@@ -79,7 +79,7 @@ $string['downloadbusy'] =
 $string['downloadfile'] =
     'Baixar arquivo ZIP';
 $string['downloadintro'] =
-    'O arquivo ZIP é preparado em segundo plano e fica disponível por um dia. Você recebe uma notificação quando ele estiver pronto. Limite: {$a->files} fotos ou {$a->size}.';
+    'O arquivo ZIP é preparado em segundo plano e fica disponível por um dia. Você recebe uma notificação quando ele estiver pronto. Você mantém um arquivo preparado por galeria: preparar outro, de qualquer grupo, substitui o anterior. Limite: {$a->files} fotos ou {$a->size}.';
 $string['downloadoutdated'] =
     'O arquivo ZIP preparado não corresponde mais à galeria, ou ao que você pode ver nela, e foi removido. Prepare de novo para obter as fotos atuais.';
 $string['downloadprepare'] =
@@ -471,6 +471,8 @@ $string['toomanyimages'] =
 $string['totalphotos'] = '{$a} fotografias';
 $string['unpublishedmedia'] =
     '{$a} foto(s) estão ocultas na galeria até serem processadas. Fotos restauradas de um backup ou mantidas de uma versão antiga são limpas em segundo plano (é preciso o cron). Uma foto que não puder ser processada continua oculta: substitua-a nas configurações da atividade.';
+$string['unreadystudentphotos'] =
+    '{$a} foto(s) de alunos restaurada(s) de um backup está(ão) oculta(s) até ser(em) conferida(s) em segundo plano (isso precisa do cron). Uma foto que continua falhando fica oculta; o autor pode substituí-la.';
 $string['viewmorephotos'] = 'Ver mais fotos';
 $string['zipareatoolarge'] =
     'As fotografias importadas ultrapassariam o limite total de armazenamento da galeria de {$a}.';

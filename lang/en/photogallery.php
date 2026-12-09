@@ -79,7 +79,7 @@ $string['downloadbusy'] =
 $string['downloadfile'] =
     'Download ZIP file';
 $string['downloadintro'] =
-    'The ZIP file is prepared in the background and kept for one day. You get a notification when it is ready. Limit: {$a->files} photos or {$a->size}.';
+    'The ZIP file is prepared in the background and kept for one day. You get a notification when it is ready. You keep one prepared file per gallery: preparing another, for any group, replaces it. Limit: {$a->files} photos or {$a->size}.';
 $string['downloadoutdated'] =
     'The prepared ZIP file no longer matches the gallery, or what you may see in it, so it was removed. Prepare it again to get the current photos.';
 $string['downloadprepare'] =
@@ -472,6 +472,8 @@ $string['toomanyimages'] =
 $string['totalphotos'] = '{$a} photographs';
 $string['unpublishedmedia'] =
     '{$a} photo(s) are hidden from the gallery until they are processed. Photos restored from a backup or kept from an older version are cleaned in the background (this needs cron). A photo that cannot be processed stays hidden: replace it in the activity settings.';
+$string['unreadystudentphotos'] =
+    '{$a} student photo(s) restored from a backup are hidden until they are checked in the background (this needs cron). A photo that keeps failing stays hidden; its author can replace it.';
 $string['viewmorephotos'] = 'View more photos';
 $string['zipareatoolarge'] =
     'The imported photographs would exceed the gallery storage limit of {$a}.';
