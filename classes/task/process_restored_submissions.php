@@ -153,9 +153,12 @@ class process_restored_submissions extends adhoc_task {
                     }
                     // Not a readable image: it could never be shown.
                     mtrace('Photo gallery restored photo ' . $submission->id . ' removed: ' . $exception->getMessage());
+                    // The removal and the completion update it calls for are saved together.
+                    self::in_transaction(static function () use ($DB, $submission, $cm): void {
+                        $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
+                        recalculate_completion::queue((int) $cm->id, (int) $submission->userid);
+                    });
                     submission_manager::delete_files($context, (int) $submission->id);
-                    $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
-                    submission_manager::update_completion($cminfo, (int) $submission->userid);
                 }
             } finally {
                 $lock->release();
@@ -177,7 +180,7 @@ class process_restored_submissions extends adhoc_task {
     }
 
     /**
-     * Lets a checked photo appear in lists and counts, and in the author's completion.
+     * Lets a checked photo appear in lists and counts, and asks for the author's completion to be updated.
      *
      * @param \stdClass $submission Submission record.
      * @param \cm_info $cm Course module.
@@ -187,8 +190,29 @@ class process_restored_submissions extends adhoc_task {
         global $DB;
 
         if (empty($submission->mediaready)) {
-            $DB->set_field('photogallery_submission', 'mediaready', 1, ['id' => $submission->id]);
-            submission_manager::update_completion($cm, (int) $submission->userid);
+            // The change and the completion update it calls for are saved together.
+            self::in_transaction(static function () use ($DB, $submission, $cm): void {
+                $DB->set_field('photogallery_submission', 'mediaready', 1, ['id' => $submission->id]);
+                recalculate_completion::queue((int) $cm->id, (int) $submission->userid);
+            });
+        }
+    }
+
+    /**
+     * Runs database changes in one transaction, rolled back on any error.
+     *
+     * @param callable $changes Changes to make.
+     * @return void
+     */
+    private static function in_transaction(callable $changes): void {
+        global $DB;
+
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $changes();
+            $transaction->allow_commit();
+        } catch (\Throwable $exception) {
+            $transaction->rollback($exception);
         }
     }
 }

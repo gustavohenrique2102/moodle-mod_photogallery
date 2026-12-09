@@ -157,6 +157,7 @@ final class zip_exporter {
             // Checked after it is stored: a photo withdrawn while the archive was built
             // either shows up here, or its withdrawal deletes the stored archive.
             if (self::is_current($file, $cm, $userid)) {
+                self::promote($file, $cm, $userid);
                 return $file;
             }
             self::delete_prepared($file);
@@ -167,11 +168,37 @@ final class zip_exporter {
     }
 
     /**
+     * Keeps a checked build as the user's only prepared download.
+     *
+     * The earlier builds stay until a new one has passed the final check, so a
+     * failed rebuild never leaves the user without a valid download.
+     *
+     * @param stored_file $file Checked build.
+     * @param \cm_info $cm Course module.
+     * @param int $userid Owner.
+     * @return void
+     */
+    private static function promote(stored_file $file, \cm_info $cm, int $userid): void {
+        $lock = self::lock('publish:' . $cm->id . ':' . $userid);
+        try {
+            get_file_storage()->delete_area_files_select(
+                $file->get_contextid(),
+                'mod_photogallery',
+                self::FILEAREA,
+                '= :itemid AND filepath <> :path',
+                ['itemid' => $userid, 'path' => $file->get_filepath()]
+            );
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * Builds the archive and its manifest and stores them for the user.
      *
      * Each build goes to a folder of its own, with a manifest that names the
      * exact archive, so a check never pairs one build's manifest with another
-     * build's archive. Once stored, the user's other builds are removed.
+     * build's archive. Earlier builds are removed by {@see self::promote()}.
      *
      * @param stdClass $gallery Gallery record.
      * @param \cm_info $cm Course module.
@@ -210,21 +237,11 @@ final class zip_exporter {
             'filepath' => $path,
             'userid' => $userid,
         ];
-        $lock = self::lock('publish:' . $cm->id . ':' . $userid);
         try {
             // The manifest first: a folder with no archive yet is never offered.
             $fs->create_file_from_string($record + ['filename' => self::MANIFEST], json_encode($manifest));
             $file = $fs->create_file_from_pathname($record + ['filename' => self::get_filename($gallery, $context)], $zippath);
-            // One prepared download per user and activity: the other builds go.
-            $fs->delete_area_files_select(
-                $context->id,
-                'mod_photogallery',
-                self::FILEAREA,
-                '= :itemid AND filepath <> :path',
-                ['itemid' => $userid, 'path' => $path]
-            );
         } finally {
-            $lock->release();
             @unlink($zippath);
         }
 
@@ -443,19 +460,30 @@ final class zip_exporter {
      * Moodle gives up on the task after repeated failures, the file is removed
      * a day after it was uploaded. A bounded number is handled per run.
      *
+     * @param int $limit Most files examined in this run.
      * @return int Files deleted.
      */
-    public static function delete_abandoned_imports(): int {
+    public static function delete_abandoned_imports(int $limit = self::CLEANUP_LIMIT): int {
         global $DB;
 
+        // The scan goes on from where the last run stopped, so files still
+        // waiting for their task cannot hold back the ones after them.
+        $afterid = (int) get_config('mod_photogallery', 'importcleanupafterid');
         $records = $DB->get_records_select(
             'files',
-            "component = 'mod_photogallery' AND filearea = :area AND filename <> '.' AND timecreated < :before",
-            ['area' => \mod_photogallery\task\import_zip::FILEAREA, 'before' => time() - DAYSECS],
+            "component = 'mod_photogallery' AND filearea = :area AND filename <> '.' AND timecreated < :before
+             AND id > :afterid",
+            ['area' => \mod_photogallery\task\import_zip::FILEAREA, 'before' => time() - DAYSECS, 'afterid' => $afterid],
             'id ASC',
             'id',
             0,
-            self::CLEANUP_LIMIT
+            $limit
+        );
+        // A short batch reached the end: the next run starts again from the beginning.
+        set_config(
+            'importcleanupafterid',
+            count($records) < $limit ? 0 : max(array_keys($records)),
+            'mod_photogallery'
         );
         if (!$records) {
             return 0;

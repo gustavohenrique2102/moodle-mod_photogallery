@@ -73,12 +73,15 @@ $PAGE->activityheader->disable();
 
 $prepared = zip_exporter::get_prepared($context, (int) $USER->id, $groupfilter);
 $outdated = false;
-if ($prepared && !zip_exporter::is_current($prepared, $cminfo, (int) $USER->id)) {
+// An older build may still be valid while a newer one is being checked.
+while ($prepared && !zip_exporter::is_current($prepared, $cminfo, (int) $USER->id)) {
     // A photo in it was withdrawn or changed, or the user lost access to part of it.
     zip_exporter::delete_prepared($prepared);
-    $prepared = null;
+    $prepared = zip_exporter::get_prepared($context, (int) $USER->id, $groupfilter);
     $outdated = true;
 }
+// The notice is only for a user left with no valid download.
+$outdated = $outdated && !$prepared;
 $queued = zip_exporter::is_queued($cminfo, (int) $USER->id, $groupfilter);
 
 echo $OUTPUT->header();

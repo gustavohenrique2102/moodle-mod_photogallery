@@ -115,6 +115,50 @@ final class submission_manager_test extends \advanced_testcase {
     }
 
     /**
+     * A restored photo becoming ready asks for the author's completion in the same
+     * transaction; if the update does not run at once, the queued task still does it.
+     */
+    public function test_completion_follows_restored_photo(): void {
+        global $CFG, $DB;
+        $CFG->enablecompletion = true;
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $instance = $this->getDataGenerator()->create_module(
+            'photogallery',
+            ['course' => $course->id, 'allowsubmissions' => 1, 'requireapproval' => 0, 'completionsubmissions' => 1],
+            ['completion' => COMPLETION_TRACKING_AUTOMATIC]
+        );
+        $cm = get_fast_modinfo($course)->get_cm($instance->cmid);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $instance->id, 'userid' => $student->id]);
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\generate_submission_previews::class);
+        ob_end_clean();
+        $completion = new \completion_info($course);
+        $this->assertSame(COMPLETION_COMPLETE, (int) $completion->get_data($cm, false, $student->id)->completionstate);
+
+        // As after a restore: the photo is not checked yet, so it does not count.
+        $DB->set_field('photogallery_submission', 'mediaready', 0, ['id' => $submission->id]);
+        submission_manager::update_completion($cm, (int) $student->id);
+        $this->assertSame(COMPLETION_INCOMPLETE, (int) $completion->get_data($cm, false, $student->id)->completionstate);
+
+        ob_start();
+        \mod_photogallery\task\process_restored_submissions::queue((int) $cm->id);
+        $this->runAdhocTasks(\mod_photogallery\task\process_restored_submissions::class);
+        ob_end_clean();
+        // Ready, and the update waits in its own task: a run that stopped here loses nothing.
+        $this->assertSame(1, (int) $DB->get_field('photogallery_submission', 'mediaready', ['id' => $submission->id]));
+        $this->assertTrue($DB->record_exists('task_adhoc', [
+            'classname' => '\\' . \mod_photogallery\task\recalculate_completion::class,
+        ]));
+        $this->assertSame(COMPLETION_INCOMPLETE, (int) $completion->get_data($cm, false, $student->id)->completionstate);
+
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\recalculate_completion::class);
+        ob_end_clean();
+        $this->assertSame(COMPLETION_COMPLETE, (int) $completion->get_data($cm, false, $student->id)->completionstate);
+    }
+
+    /**
      * Moderation lists come a page at a time, oldest first when asked, and the
      * photos of a page are read with their own query.
      */

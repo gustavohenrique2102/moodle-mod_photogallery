@@ -496,6 +496,71 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * A new build replaces the earlier one only after its final check; until
+     * then, and if it fails, the earlier one stays available.
+     */
+    public function test_new_build_replaces_the_old_one_only_once_checked(): void {
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $userid = (int) $teacher->id;
+        $first = zip_exporter::prepare($gallery, $cm, $userid, 0);
+
+        // A build stored but not checked yet.
+        $build = new \ReflectionMethod(zip_exporter::class, 'build');
+        $pending = $build->invoke(null, $gallery, $cm, $userid, 0);
+        $this->assertTrue(zip_exporter::is_current($first, $cm, $userid));
+        // It fails its check and is removed: the first one is still there.
+        zip_exporter::delete_prepared($pending);
+        $this->assertTrue(zip_exporter::is_current($first, $cm, $userid));
+        $this->assertEquals($first->get_id(), zip_exporter::get_prepared($cm->context, $userid, 0)->get_id());
+
+        // A build that passes replaces it.
+        $second = zip_exporter::prepare($gallery, $cm, $userid, 0);
+        $this->assertFalse(zip_exporter::is_current($first, $cm, $userid));
+        $this->assertEquals($second->get_id(), zip_exporter::get_prepared($cm->context, $userid, 0)->get_id());
+    }
+
+    /**
+     * The cleanup of abandoned imports moves on past files still waiting for their task.
+     */
+    public function test_import_cleanup_moves_past_waiting_files(): void {
+        global $DB;
+        [, $cm] = $this->create_gallery([]);
+        $fs = get_file_storage();
+        $files = [];
+        foreach (['waiting1', 'waiting2', 'abandoned'] as $name) {
+            $files[$name] = $fs->create_file_from_string([
+                'contextid' => $cm->context->id,
+                'component' => 'mod_photogallery',
+                'filearea' => \mod_photogallery\task\import_zip::FILEAREA,
+                'itemid' => 0,
+                'filepath' => '/',
+                'filename' => $name . '.zip',
+            ], $name);
+            if ($name !== 'abandoned') {
+                $task = new \mod_photogallery\task\import_zip();
+                $task->set_custom_data((object) ['cmid' => (int) $cm->id, 'fileid' => (int) $files[$name]->get_id()]);
+                \core\task\manager::queue_adhoc_task($task);
+            }
+        }
+        $DB->set_field_select(
+            'files',
+            'timecreated',
+            time() - DAYSECS - 1,
+            'filearea = ?',
+            [\mod_photogallery\task\import_zip::FILEAREA]
+        );
+
+        // Two files per run: the first run only finds files still waiting.
+        $this->assertSame(0, zip_exporter::delete_abandoned_imports(2));
+        $this->assertSame(1, zip_exporter::delete_abandoned_imports(2));
+        $this->assertFalse($fs->get_file_by_id($files['abandoned']->get_id()));
+        $this->assertNotFalse($fs->get_file_by_id($files['waiting1']->get_id()));
+        // The end was reached, so the next run starts from the beginning.
+        $this->assertSame(0, (int) get_config('mod_photogallery', 'importcleanupafterid'));
+    }
+
+    /**
      * Creates a gallery with teacher photographs.
      *
      * @param string[] $filenames Teacher photograph names.

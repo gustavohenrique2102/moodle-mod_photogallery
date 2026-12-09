@@ -88,7 +88,8 @@ activity: preparing another, for any group, replaces it.
 A prepared file is checked again each time it is downloaded: if a photo in it
 was sent back, deleted, or changed, its author name, caption, or alternative
 text changed, or the user lost access to its group or to full names, the file
-is removed and must be prepared again. Each prepared file is kept in a folder
+is removed and must be prepared again. A new file replaces the earlier one only
+after it has passed this check. Each prepared file is kept in a folder
 of its own with a manifest that names that exact file, so a download that
 starts while a newer file replaces it is checked against its own contents. Sending back, deleting, or changing
 a student photo also removes every prepared download of the activity at once.
