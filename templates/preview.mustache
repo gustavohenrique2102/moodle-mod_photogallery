@@ -26,15 +26,16 @@
         "hasimages": true,
         "layoutclass": "mod-photogallery-mosaic-n3",
         "images": [
-            {"url": "https://example.com/a.jpg", "thumbnailurl": "https://example.com/a-t.jpg", "alt": "A", "filename": "a.jpg",
+            {"index": 0, "url": "https://example.com/a.jpg", "thumbnailurl": "https://example.com/a-t.jpg", "alt": "A", "filename": "a.jpg",
              "caption": "", "iscover": true, "showremaining": false},
-            {"url": "https://example.com/b.jpg", "thumbnailurl": "https://example.com/b-t.jpg", "alt": "B", "filename": "b.jpg",
+            {"index": 1, "url": "https://example.com/b.jpg", "thumbnailurl": "https://example.com/b-t.jpg", "alt": "B", "filename": "b.jpg",
              "caption": "", "iscover": false, "showremaining": false},
-            {"url": "https://example.com/c.jpg", "thumbnailurl": "https://example.com/c-t.jpg", "alt": "C", "filename": "c.jpg",
+            {"index": 2, "url": "https://example.com/c.jpg", "thumbnailurl": "https://example.com/c-t.jpg", "alt": "C", "filename": "c.jpg",
              "caption": "Field trip", "iscover": false, "showremaining": true, "remaininglabel": "+4",
              "remainingaccessiblelabel": "4 more photographs are available in this viewer."}
         ],
-        "hiddenimages": [],
+        "source": [{"name": "cmid", "value": "1"}, {"name": "scope", "value": "mosaic"},
+            {"name": "total", "value": "7"}, {"name": "offset", "value": "0"}],
         "totalphotoslabel": "7 photographs",
         "galleryurl": "https://example.com/mod/photogallery/view.php?id=1",
         "viewmorelabel": "Open gallery",
@@ -43,7 +44,7 @@
         "noimages": "No photographs have been added to this gallery."
     }
 }}
-<div class="mod-photogallery-preview" data-region="photogallery">
+<div class="mod-photogallery-preview" data-region="photogallery"{{#source}} data-source-{{name}}="{{value}}"{{/source}}>
 
     {{#hasintro}}
         <div class="mod-photogallery-preview-intro">
@@ -59,6 +60,7 @@
                    target="_blank"
                    rel="noopener"
                    data-action="open-image"
+                   data-index="{{index}}"
                    data-image-url="{{url}}"
                    data-image-alt="{{alt}}"
                    data-image-title="{{filename}}"
@@ -72,18 +74,6 @@
                     <span class="visually-hidden" data-region="new-window-notice">{{#str}} opensinnewwindowbracketed, core {{/str}}</span>
                 </a>
             {{/images}}
-
-            {{! Extra viewer entries make the +N promise truthful when JavaScript is active. }}
-            {{#hiddenimages}}
-                <a href="{{url}}" hidden tabindex="-1" aria-hidden="true" target="_blank" rel="noopener"
-                   data-action="open-image"
-                   data-image-url="{{url}}"
-                   data-image-alt="{{alt}}"
-                   data-image-title="{{filename}}"
-                   data-image-caption="{{caption}}"
-                   data-image-author="{{authorname}}"
-                   data-thumbnail-url="{{thumbnailurl}}"></a>
-            {{/hiddenimages}}
         </div>
     {{/hasimages}}
 

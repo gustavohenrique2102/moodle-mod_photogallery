@@ -31,6 +31,8 @@ jobs:
           - php: "8.3"
             moodle-branch: MOODLE_502_STABLE
             database: pgsql
+            # Behat runs on one combination only, to keep the run short.
+            behat: true
 
           - php: "8.4"
             moodle-branch: MOODLE_502_STABLE
@@ -172,6 +174,10 @@ jobs:
       - name: PHPUnit
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci phpunit
+
+      - name: Behat
+        if: ${{ !cancelled() && matrix.behat }}
+        run: moodle-plugin-ci behat --profile chrome --auto-rerun 0
 
       - name: Marcar cancelamento como falha
         if: ${{ cancelled() }}

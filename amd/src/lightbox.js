@@ -8,14 +8,22 @@
 /**
  * Photo gallery lightbox.
  *
+ * The page only holds the photos it shows. The viewer knows how many photos
+ * the gallery has and asks the server for the others, a page at a time,
+ * when the user moves to them.
+ *
  * @module     mod_photogallery/lightbox
  * @copyright  2026 Gustavo Soares
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import Ajax from 'core/ajax';
 import Modal from 'core/modal';
 import * as Notification from 'core/notification';
 import {getStrings} from 'core/str';
+
+/** Photos asked for in one request. */
+const PAGE_SIZE = 30;
 
 const Selectors = {
     gallery: '[data-region="photogallery"]',
@@ -34,49 +42,36 @@ const Selectors = {
 let initialised = false;
 
 /**
- * Loads translated labels, including a localised position for each image.
+ * Loads translated labels. The position label is loaded once with markers
+ * and filled in for each photo.
  *
  * @param {number} total Total number of images.
  * @returns {Promise<Object>}
  */
 const getLabels = async total => {
-    const requests = [
+    const strings = await getStrings([
         {key: 'previousimage', component: 'mod_photogallery'},
         {key: 'nextimage', component: 'mod_photogallery'},
         {key: 'lightboxtitle', component: 'mod_photogallery'},
         {key: 'photostrip', component: 'mod_photogallery'},
-    ];
-
-    for (let index = 0; index < total; index++) {
-        requests.push({
-            key: 'imageposition',
-            component: 'mod_photogallery',
-            param: {
-                current: index + 1,
-                total,
-            },
-        });
-    }
-
-    const strings = await getStrings(requests);
+        {key: 'imageposition', component: 'mod_photogallery', param: {current: '%current%', total: String(total)}},
+    ]);
     return {
         previous: strings[0],
         next: strings[1],
         title: strings[2],
         strip: strings[3],
-        positions: strings.slice(4),
+        position: index => strings[4].replace('%current%', String(index + 1)),
     };
 };
 
 /**
- * Converts the gallery links into simple image data.
+ * Reads one photo link of the page.
  *
- * @param {HTMLElement} gallery Gallery container.
- * @returns {Array}
+ * @param {HTMLElement} element Photo link.
+ * @returns {Object}
  */
-const getGalleryImages = gallery => Array.from(
-    gallery.querySelectorAll(Selectors.imageTrigger)
-).map(element => ({
+const imageFromTrigger = element => ({
     url: element.dataset.imageUrl || element.href,
     alt: element.dataset.imageAlt || '',
     caption: element.dataset.imageCaption || '',
@@ -84,7 +79,77 @@ const getGalleryImages = gallery => Array.from(
     // Never fall back to the original: the strip would download every full photo.
     thumb: element.querySelector('img')?.src || element.dataset.thumbnailUrl || '',
     trigger: element,
-})).filter(image => image.url);
+});
+
+/**
+ * Lists the photos of a gallery: those on the page, and empty places for the others.
+ *
+ * @param {HTMLElement} gallery Gallery container.
+ * @returns {Array} Photo data, or null where a photo is not loaded yet.
+ */
+const getGalleryImages = gallery => {
+    const triggers = Array.from(gallery.querySelectorAll(Selectors.imageTrigger))
+        .filter(element => element.dataset.imageUrl || element.href);
+    const offset = parseInt(gallery.dataset.sourceOffset || '0', 10);
+    const total = Math.max(parseInt(gallery.dataset.sourceTotal || '0', 10), offset + triggers.length);
+    const images = new Array(total).fill(null);
+    triggers.forEach((element, position) => {
+        const index = element.dataset.index !== undefined ? parseInt(element.dataset.index, 10) : offset + position;
+        images[Number.isNaN(index) ? offset + position : index] = imageFromTrigger(element);
+    });
+    return images;
+};
+
+/**
+ * Loads the photos around a position that are not on the page.
+ *
+ * @param {HTMLElement} gallery Gallery container with the data-source-* attributes.
+ * @param {Array} images Photo list, filled in place.
+ * @param {Map} requests Pages already asked for.
+ * @param {number} index Wanted position.
+ * @returns {Promise<Array<number>>} Positions filled.
+ */
+const loadAround = (gallery, images, requests, index) => {
+    const source = gallery.dataset;
+    if (!source.sourceCmid || images[index]) {
+        return Promise.resolve([]);
+    }
+    const offset = Math.floor(index / PAGE_SIZE) * PAGE_SIZE;
+    if (!requests.has(offset)) {
+        requests.set(offset, Ajax.call([{
+            methodname: 'mod_photogallery_get_photos',
+            args: {
+                cmid: parseInt(source.sourceCmid, 10),
+                scope: source.sourceScope || 'gallery',
+                filter: source.sourceFilter || 'all',
+                groupid: parseInt(source.sourceGroupid || '0', 10),
+                offset,
+                limit: PAGE_SIZE,
+            },
+        }])[0].then(result => {
+            const filled = [];
+            result.photos.forEach(photo => {
+                if (photo.index < images.length && !images[photo.index]) {
+                    images[photo.index] = {
+                        url: photo.url,
+                        alt: photo.alt,
+                        caption: photo.caption,
+                        author: photo.author,
+                        thumb: photo.thumbnailurl,
+                        trigger: null,
+                    };
+                    filled.push(photo.index);
+                }
+            });
+            return filled;
+        }).catch(error => {
+            // Allow a later attempt.
+            requests.delete(offset);
+            throw error;
+        }));
+    }
+    return requests.get(offset);
+};
 
 /**
  * Marks a link as enhanced while preserving its normal href fallback.
@@ -177,7 +242,7 @@ const buildLightboxBody = (images, currentIndex, labels) => {
     counter.setAttribute('role', 'status');
     counter.setAttribute('aria-live', 'polite');
     counter.setAttribute('aria-atomic', 'true');
-    counter.textContent = labels.positions[currentIndex];
+    counter.textContent = labels.position(currentIndex);
     container.append(counter);
 
     if (total > 1) {
@@ -190,11 +255,11 @@ const buildLightboxBody = (images, currentIndex, labels) => {
             button.type = 'button';
             button.dataset.action = 'show-image';
             button.dataset.index = String(index);
-            button.setAttribute('aria-label', labels.positions[index]);
+            button.setAttribute('aria-label', labels.position(index));
             if (index === currentIndex) {
                 button.setAttribute('aria-current', 'true');
             }
-            if (item.thumb) {
+            if (item?.thumb) {
                 const thumb = document.createElement('img');
                 thumb.src = item.thumb;
                 thumb.alt = '';
@@ -214,15 +279,34 @@ const buildLightboxBody = (images, currentIndex, labels) => {
 };
 
 /**
+ * Shows a photo's preview in its strip button, or keeps the placeholder.
+ *
+ * @param {HTMLElement} button Strip button.
+ * @param {Object|null} image Photo data.
+ */
+const fillThumb = (button, image) => {
+    if (!button || !image?.thumb || button.querySelector('img')) {
+        return;
+    }
+    const thumb = document.createElement('img');
+    thumb.src = image.thumb;
+    thumb.alt = '';
+    thumb.loading = 'lazy';
+    button.replaceChildren(thumb);
+};
+
+/**
  * Opens a gallery image inside a Moodle modal.
  *
  * @param {HTMLElement} trigger Link that opened the modal.
- * @param {Array} images Gallery images.
+ * @param {HTMLElement} gallery Gallery container.
+ * @param {Array} images Gallery images, null where not loaded yet.
  * @param {number} initialIndex Initially selected image.
  * @returns {Promise<void>}
  */
-const openLightbox = async(trigger, images, initialIndex) => {
+const openLightbox = async(trigger, gallery, images, initialIndex) => {
     const labels = await getLabels(images.length);
+    const requests = new Map();
     let currentIndex = initialIndex;
 
     const modal = await Modal.create({
@@ -244,21 +328,44 @@ const openLightbox = async(trigger, images, initialIndex) => {
     const counter = modalRoot.querySelector(Selectors.lightboxCounter);
 
     /**
+     * Loads the page of photos around a position and shows their previews in the strip.
+     *
+     * @param {number} index Position.
+     * @returns {Promise}
+     */
+    const load = index => loadAround(gallery, images, requests, index).then(filled => {
+        filled.forEach(position => fillThumb(thumbs[position], images[position]));
+        return filled;
+    });
+
+    /**
+     * Shows the loaded photo at the current position.
+     */
+    const showCurrent = () => {
+        const image = images[currentIndex];
+        if (!image) {
+            return;
+        }
+        photo.src = image.url;
+        photo.alt = image.alt;
+        photo.hidden = false;
+        photo.parentElement.removeAttribute('aria-busy');
+        caption.textContent = image.caption;
+        caption.hidden = !image.caption;
+        author.textContent = image.author;
+        author.hidden = !image.author;
+    };
+
+    /**
      * Updates stable nodes so keyboard focus and the live region survive navigation.
      *
      * @param {number} index Requested image index.
      */
     const displayImage = index => {
         currentIndex = (index + images.length) % images.length;
-        const image = images[currentIndex];
+        const wanted = currentIndex;
 
-        photo.src = image.url;
-        photo.alt = image.alt;
-        caption.textContent = image.caption;
-        caption.hidden = !image.caption;
-        author.textContent = image.author;
-        author.hidden = !image.author;
-        counter.textContent = labels.positions[currentIndex];
+        counter.textContent = labels.position(currentIndex);
         thumbs.forEach((thumb, thumbindex) => {
             if (thumbindex === currentIndex) {
                 thumb.setAttribute('aria-current', 'true');
@@ -267,7 +374,45 @@ const openLightbox = async(trigger, images, initialIndex) => {
                 thumb.removeAttribute('aria-current');
             }
         });
+
+        if (images[currentIndex]) {
+            showCurrent();
+        } else {
+            // The previous photo must not stay on screen under the new position.
+            photo.hidden = true;
+            photo.parentElement.setAttribute('aria-busy', 'true');
+            caption.hidden = true;
+            author.hidden = true;
+            load(currentIndex).then(() => {
+                if (currentIndex === wanted) {
+                    showCurrent();
+                }
+                return null;
+            }).catch(Notification.exception);
+        }
+
+        // Neighbours are fetched ahead, so moving on is instant.
+        [currentIndex + 1, currentIndex - 1].forEach(neighbour => {
+            const position = (neighbour + images.length) % images.length;
+            if (!images[position]) {
+                load(position).catch(() => null);
+            }
+        });
     };
+
+    // Previews scrolled into view in the strip are loaded as they appear.
+    if (thumbs.length && 'IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const position = parseInt(entry.target.dataset.index, 10);
+                if (entry.isIntersecting && !images[position]) {
+                    load(position).catch(() => null);
+                }
+            });
+        }, {root: thumbs[0].parentElement, rootMargin: '0px 200px'});
+        thumbs.forEach(thumb => observer.observe(thumb));
+        modal.getRoot().on('hidden.bs.modal', () => observer.disconnect());
+    }
 
     modalRoot.addEventListener('click', event => {
         if (!(event.target instanceof Element)) {
@@ -301,6 +446,7 @@ const openLightbox = async(trigger, images, initialIndex) => {
     });
 
     modal.show();
+    displayImage(currentIndex);
 };
 
 /**
@@ -345,13 +491,13 @@ export const init = () => {
         enhanceTrigger(trigger);
         gallery.classList.add('is-lightbox-enhanced');
         const images = getGalleryImages(gallery);
-        const initialIndex = images.findIndex(image => image.trigger === trigger);
+        const initialIndex = images.findIndex(image => image?.trigger === trigger);
         if (initialIndex === -1) {
             return;
         }
 
         event.preventDefault();
-        openLightbox(trigger, images, initialIndex).catch(async error => {
+        openLightbox(trigger, gallery, images, initialIndex).catch(async error => {
             try {
                 await Notification.exception(error);
             } finally {

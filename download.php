@@ -22,12 +22,13 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use core\output\notification;
 use mod_photogallery\local\zip_exporter;
 
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
-global $DB, $USER;
+global $DB, $OUTPUT, $PAGE, $USER;
 
 $id = required_param('id', PARAM_INT);
 [$course, $cm] = get_course_and_cm_from_cmid($id, 'photogallery');
@@ -38,38 +39,77 @@ require_course_login($course, true, $cm);
 $context = \core\context\module::instance($cm->id);
 require_capability('mod/photogallery:downloadall', $context);
 
+$cminfo = get_fast_modinfo($course)->get_cm($cm->id);
 // The same group the gallery page shows.
-$groupfilter = (int) groups_get_activity_group($cm, true);
-$entries = zip_exporter::get_entries($gallery, $cm, (int) $USER->id, $groupfilter);
+$groupfilter = (int) groups_get_activity_group($cminfo, true);
+$pageurl = new moodle_url('/mod/photogallery/download.php', ['id' => $cm->id]);
 $viewurl = new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id]);
-if (!$entries) {
-    redirect($viewurl, get_string('zipnothing', 'mod_photogallery'), null, \core\output\notification::NOTIFY_INFO);
+
+// The archive is built in the background; the user is told when it is ready.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && optional_param('prepare', 0, PARAM_BOOL)) {
+    require_sesskey();
+    $entries = zip_exporter::get_entries($gallery, $cminfo, (int) $USER->id, $groupfilter);
+    if (!$entries) {
+        redirect($viewurl, get_string('zipnothing', 'mod_photogallery'), null, notification::NOTIFY_INFO);
+    }
+    $limit = zip_exporter::check_limits($entries);
+    if ($limit !== null) {
+        redirect($pageurl, get_string($limit, 'mod_photogallery', (object) [
+            'files' => zip_exporter::MAX_FILES,
+            'size' => display_size(zip_exporter::MAX_BYTES),
+        ]), null, notification::NOTIFY_WARNING);
+    }
+    zip_exporter::queue($cminfo, (int) $USER->id, $groupfilter);
+    // The page itself says the download is being prepared.
+    redirect($pageurl);
 }
 
-$limit = zip_exporter::check_limits($entries);
-if ($limit !== null) {
-    redirect($viewurl, get_string($limit, 'mod_photogallery', (object) [
-        'files' => zip_exporter::MAX_FILES,
-        'size' => display_size(zip_exporter::MAX_BYTES),
-    ]), null, \core\output\notification::NOTIFY_WARNING);
+$PAGE->set_url($pageurl);
+$PAGE->set_title(format_string($gallery->name, true, ['context' => $context]));
+$PAGE->set_heading(format_string($course->fullname, true, ['context' => \core\context\course::instance($course->id)]));
+$PAGE->activityheader->disable();
+
+$prepared = zip_exporter::get_prepared($context, (int) $USER->id, $groupfilter);
+$queued = zip_exporter::is_queued($cminfo, (int) $USER->id, $groupfilter);
+
+echo $OUTPUT->header();
+echo $OUTPUT->heading(get_string('downloadzip', 'mod_photogallery'));
+echo groups_print_activity_menu($cminfo, $pageurl, true);
+echo html_writer::tag('p', get_string('downloadintro', 'mod_photogallery', (object) [
+    'files' => zip_exporter::MAX_FILES,
+    'size' => display_size(zip_exporter::MAX_BYTES),
+]));
+
+if ($queued) {
+    echo $OUTPUT->notification(get_string('downloadpreparing', 'mod_photogallery'), notification::NOTIFY_INFO, false);
 }
-
-// One download at a time per person, so repeated clicks do not pile up archives.
-$lockfactory = \core\lock\lock_config::get_lock_factory('mod_photogallery_download');
-$lock = $lockfactory->get_lock('user' . $USER->id, 0);
-if (!$lock) {
-    redirect($viewurl, get_string('zipbusy', 'mod_photogallery'), null, \core\output\notification::NOTIFY_WARNING);
+if ($prepared) {
+    $fileurl = moodle_url::make_pluginfile_url(
+        $prepared->get_contextid(),
+        'mod_photogallery',
+        zip_exporter::FILEAREA,
+        $prepared->get_itemid(),
+        $prepared->get_filepath(),
+        $prepared->get_filename(),
+        true
+    );
+    echo html_writer::tag('p', get_string('downloadreadyinfo', 'mod_photogallery', (object) [
+        'time' => userdate($prepared->get_timecreated()),
+        'size' => display_size($prepared->get_filesize()),
+    ]));
+    echo html_writer::link($fileurl, get_string('downloadfile', 'mod_photogallery'), ['class' => 'btn btn-primary me-2']);
 }
-\core_shutdown_manager::register_function(static fn() => $lock->release());
-
-\core\session\manager::write_close();
-core_php_time_limit::raise();
-raise_memory_limit(MEMORY_EXTRA);
-
-$zippath = make_request_directory() . '/gallery.zip';
-$packer = get_file_packer('application/zip');
-if (!$packer->archive_to_pathname($entries, $zippath)) {
-    throw new moodle_exception('zipcreatefailed', 'mod_photogallery', $viewurl);
+if (!$queued) {
+    echo html_writer::start_tag('form', ['method' => 'post', 'action' => $pageurl->out(false), 'class' => 'd-inline']);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'prepare', 'value' => 1]);
+    echo html_writer::tag(
+        'button',
+        get_string($prepared ? 'downloadprepareagain' : 'downloadprepare', 'mod_photogallery'),
+        ['type' => 'submit', 'class' => $prepared ? 'btn btn-outline-secondary' : 'btn btn-primary']
+    );
+    echo html_writer::end_tag('form');
 }
+echo html_writer::div(html_writer::link($viewurl, get_string('backtogallery', 'mod_photogallery')), 'mt-3');
 
-send_temp_file($zippath, zip_exporter::get_filename($gallery, $context));
+echo $OUTPUT->footer();

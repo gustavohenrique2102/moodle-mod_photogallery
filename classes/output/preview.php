@@ -44,12 +44,13 @@ class preview implements renderable, templatable {
     /**
      * Constructor.
      *
-     * @param stdClass[] $items Display items in order, built by item_builder.
-     * @param int $total Total number of photos, including those not built as items.
+     * @param stdClass[] $items Items of the tiles on show, in order.
+     * @param int $total Total number of photos, including those not shown.
      * @param int $previewcount Number of tiles chosen by the teacher.
      * @param moodle_url $galleryurl Full gallery URL.
      * @param string $intro Formatted activity introduction, or empty.
      * @param moodle_url|null $submiturl Submit page URL when the user may add a photo.
+     * @param int $cmid Course module ID, so the photo viewer can load the photos not shown.
      */
     public function __construct(
         /** @var stdClass[] Display items in order. */
@@ -63,7 +64,9 @@ class preview implements renderable, templatable {
         /** @var string Formatted activity introduction. */
         private readonly string $intro = '',
         /** @var moodle_url|null Submit page URL. */
-        private readonly ?moodle_url $submiturl = null
+        private readonly ?moodle_url $submiturl = null,
+        /** @var int Course module ID. */
+        private readonly int $cmid = 0
     ) {
     }
 
@@ -100,6 +103,7 @@ class preview implements renderable, templatable {
         foreach (array_slice($this->items, 0, $shown) as $index => $item) {
             $islast = $index === $shown - 1;
             $tiles[] = (object) ((array) $item + [
+                'index' => $index,
                 'iscover' => $index === 0,
                 'showremaining' => $islast && $remaining > 0,
                 'remaininglabel' => get_string('remainingphotos', 'mod_photogallery', $remaining),
@@ -113,7 +117,12 @@ class preview implements renderable, templatable {
             'hasimages' => $shown > 0,
             'layoutclass' => 'mod-photogallery-mosaic-n' . $shown,
             'images' => $tiles,
-            'hiddenimages' => array_values(array_slice($this->items, $shown)),
+            'source' => [
+                (object) ['name' => 'cmid', 'value' => (string) $this->cmid],
+                (object) ['name' => 'scope', 'value' => 'mosaic'],
+                (object) ['name' => 'total', 'value' => (string) $this->total],
+                (object) ['name' => 'offset', 'value' => '0'],
+            ],
             'totalphotoslabel' => get_string('totalphotos', 'mod_photogallery', $this->total),
             'galleryurl' => $this->galleryurl->out(false),
             'viewmorelabel' => get_string('opengallery', 'mod_photogallery'),

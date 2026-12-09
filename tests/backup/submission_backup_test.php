@@ -66,10 +66,51 @@ final class submission_backup_test extends \advanced_testcase {
 
         $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $newcourseid);
         $context = \core\context\module::instance($cm->id);
+        // The restore only copies the photo; the check and previews come from a background task.
+        $this->assertNotNull(submission_manager::get_file($submission, $context));
+        $this->assertNull(submission_manager::get_thumbnail($submission, $context, 'grid'));
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\process_restored_submissions::class);
+        ob_end_clean();
+
         $file = submission_manager::get_file($submission, $context);
         $this->assertNotNull($file);
         $this->assertTrue(image_validator::is_sanitised($file));
         $this->assertNotNull(submission_manager::get_thumbnail($submission, $context, 'grid'));
+    }
+
+    /**
+     * A restored photo that is not a valid image is removed by the background task.
+     */
+    public function test_invalid_restored_photo_is_removed(): void {
+        global $DB;
+
+        [$course] = $this->create_course_with_photo();
+        $newcourseid = $this->backup_and_restore($course, true);
+        $gallery = $DB->get_record('photogallery', ['course' => $newcourseid], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('photogallery', $gallery->id, $newcourseid);
+        $context = \core\context\module::instance($cm->id);
+        $submission = $DB->get_record('photogallery_submission', ['photogalleryid' => $gallery->id], '*', MUST_EXIST);
+
+        // Replace the restored photo with something that is not an image.
+        $file = submission_manager::get_file($submission, $context);
+        $broken = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id,
+            'component' => 'mod_photogallery',
+            'filearea' => 'sanitise_staging',
+            'itemid' => 1,
+            'filepath' => '/',
+            'filename' => 'broken.png',
+        ], 'not an image');
+        $file->replace_file_with($broken);
+        $file->set_source(null);
+
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\process_restored_submissions::class);
+        ob_end_clean();
+
+        $this->assertFalse($DB->record_exists('photogallery_submission', ['id' => $submission->id]));
+        $this->assertNull(submission_manager::get_file($submission, $context));
     }
 
     /**

@@ -160,8 +160,7 @@ final class zip_importer {
             static fn(array $files): array => array_map(
                 static fn(stdClass $file): string => $file->entry,
                 $files
-            ),
-            true
+            )
         );
     }
 
@@ -307,35 +306,32 @@ final class zip_importer {
     /**
      * Imports photographs into the permanent gallery file area.
      *
-     * This legacy entry point remains safe and idempotent. New add/update
-     * flows should prefer {@see self::import_to_draft()} before saving files.
+     * Used by the background import after the activity is saved. It is safe
+     * to run again: content already in the gallery is skipped.
      *
-     * @param int $draftitemid ZIP draft item ID.
+     * @param int|stored_file $source ZIP draft item ID, or the stored ZIP file.
      * @param context_module $context Activity context.
      * @param stdClass $course Course record.
      * @return int Number of imported images.
      */
     public static function import(
-        int $draftitemid,
+        int|stored_file $source,
         context_module $context,
         stdClass $course
     ): int {
-        global $USER;
-
-        if ($draftitemid <= 0) {
+        if (!$source instanceof stored_file && $source <= 0) {
             return 0;
         }
 
         $options = photogallery_get_filemanager_options($course);
 
         return self::with_prepared_archive(
-            $draftitemid,
+            $source,
             $options,
             0,
             0,
             0,
             static function (array $preparedfiles) use (
-                $USER,
                 $context,
                 $options
             ): int {
@@ -381,7 +377,8 @@ final class zip_importer {
                                     'itemid' => 0,
                                     'filepath' => '/',
                                     'filename' => $filename,
-                                    'userid' => $USER->id,
+                                    // Teacher photographs are course content, not linked to a user.
+                                    'userid' => null,
                                 ],
                                 $preparedfile->localpath
                             );
@@ -406,7 +403,7 @@ final class zip_importer {
     /**
      * Copies, extracts and validates an archive within a guaranteed cleanup scope.
      *
-     * @param int $draftitemid ZIP draft item ID.
+     * @param int|stored_file $source ZIP draft item ID, or the stored ZIP file.
      * @param array $options Gallery file limits.
      * @param int $currentcount Existing image count.
      * @param int $currentbytes Existing image bytes.
@@ -416,7 +413,7 @@ final class zip_importer {
      * @return mixed Callback result.
      */
     private static function with_prepared_archive(
-        int $draftitemid,
+        int|stored_file $source,
         array $options,
         int $currentcount,
         int $currentbytes,
@@ -424,10 +421,11 @@ final class zip_importer {
         callable $callback,
         bool $keep = false
     ): mixed {
-        $zipfile = self::get_zip_file($draftitemid);
+        $zipfile = $source instanceof stored_file ? $source : self::get_zip_file($source);
         if ($zipfile === null) {
             return $callback([]);
         }
+        $draftitemid = $source instanceof stored_file ? 'file' . $source->get_id() : $source;
 
         // An archive validate() already extracted and checked in this request is
         // reused once. Its checks used the real gallery totals, which are stricter

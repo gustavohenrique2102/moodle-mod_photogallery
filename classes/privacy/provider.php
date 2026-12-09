@@ -178,6 +178,19 @@ class provider implements
         }
 
         submission_manager::delete_all_for_gallery($galleryid, $context);
+        self::delete_prepared_downloads($context);
+    }
+
+    /**
+     * Deletes the prepared downloads of a gallery, which may hold copies of the deleted photos.
+     *
+     * They can be prepared again at any time with the remaining photos.
+     *
+     * @param \context $context Activity context.
+     * @return void
+     */
+    private static function delete_prepared_downloads(\context $context): void {
+        get_file_storage()->delete_area_files($context->id, 'mod_photogallery', \mod_photogallery\local\zip_exporter::FILEAREA);
     }
 
     /**
@@ -227,6 +240,7 @@ class provider implements
             submission_manager::delete_files($context, (int) $submissionid);
         }
         $DB->delete_records_select('photogallery_submission', $select, $params);
+        self::delete_prepared_downloads($context);
     }
 
     /**

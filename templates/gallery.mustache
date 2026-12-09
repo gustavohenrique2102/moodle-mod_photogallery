@@ -27,12 +27,13 @@
             {"url": "#", "label": "From the teacher", "count": 1, "current": false},
             {"url": "#", "label": "From the class", "count": 1, "current": false}
         ],
+        "source": [{"name": "cmid", "value": "4"}, {"name": "total", "value": "2"}, {"name": "offset", "value": "0"}],
         "hasimages": true,
         "images": [
-            {"url": "https://example.com/photo.jpg", "thumbnailurl": "https://example.com/photo-thumb.jpg",
+            {"index": 0, "url": "https://example.com/photo.jpg", "thumbnailurl": "https://example.com/photo-thumb.jpg",
              "alt": "A mountain landscape", "filename": "photo.jpg", "caption": "Mountain landscape", "hascaption": true,
              "isstudent": false},
-            {"url": "https://example.com/me.jpg", "thumbnailurl": "https://example.com/me-thumb.jpg",
+            {"index": 1, "url": "https://example.com/me.jpg", "thumbnailurl": "https://example.com/me-thumb.jpg",
              "alt": "Photo by Ana", "filename": "me.jpg", "caption": "Me and my guitar", "hascaption": true,
              "isstudent": true, "authorname": "Ana Lima", "authorpicture": "", "pending": true, "returned": false,
              "feedback": "", "hasfeedback": false,
@@ -41,7 +42,7 @@
         "noimages": "No photographs have been added to this gallery."
     }
 }}
-<div class="mod-photogallery" data-region="photogallery">
+<div class="mod-photogallery" data-region="photogallery"{{#source}} data-source-{{name}}="{{value}}"{{/source}}>
 
     {{#showtabs}}
         <nav class="mod-photogallery-tabs" aria-label="{{#str}} filterphotos, mod_photogallery {{/str}}">
@@ -60,6 +61,7 @@
                        target="_blank"
                        rel="noopener"
                        data-action="open-image"
+                       data-index="{{index}}"
                        data-image-url="{{url}}"
                        data-image-alt="{{alt}}"
                        data-image-title="{{filename}}"

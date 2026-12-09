@@ -342,13 +342,12 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
     }
 
     /**
-     * Restores student photos, cleaning them before they can be served.
+     * Restores the student photos and leaves their check to a background task.
      *
-     * Student photos are few and small, so they are re-encoded now instead of
-     * waiting for the background task. A photo that cannot be re-encoded is
-     * removed with its record.
+     * Until the task has re-encoded a photo and made its previews, the photo is
+     * neither listed nor served, so a large restore does not wait for the images.
      *
-     * @param \core\context\module $modulecontext Restored activity context.
+     * @param \core\context\module $modulecontext Activity context.
      * @return void
      */
     private function restore_submission_files(\core\context\module $modulecontext): void {
@@ -356,22 +355,8 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
 
         $this->add_related_files('mod_photogallery', 'submission', 'photogallery_submission');
 
-        $submissions = $DB->get_records('photogallery_submission', ['photogalleryid' => $this->newphotogalleryid]);
-        foreach ($submissions as $submission) {
-            $file = \mod_photogallery\local\submission_manager::get_file($submission, $modulecontext);
-            try {
-                if (!$file instanceof stored_file) {
-                    throw new \moodle_exception('submissionphotorequired', 'mod_photogallery');
-                }
-                \mod_photogallery\local\image_validator::validate_stored_file($file);
-                \mod_photogallery\local\image_validator::sanitize_stored_file($file);
-                \mod_photogallery\local\submission_manager::generate_thumbnails(
-                    get_file_storage()->get_file_by_id($file->get_id())
-                );
-            } catch (\moodle_exception $exception) {
-                \mod_photogallery\local\submission_manager::delete_files($modulecontext, (int) $submission->id);
-                $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
-            }
+        if ($DB->record_exists('photogallery_submission', ['photogalleryid' => $this->newphotogalleryid])) {
+            \mod_photogallery\task\process_restored_submissions::queue((int) $modulecontext->instanceid);
         }
     }
 }

@@ -828,3 +828,27 @@
     min-height: 0;
     padding: 0;
 }
+
+/* A photo of another page is on its way. */
+.mod-photogallery-lightbox-stage[aria-busy="true"]::after {
+    content: "";
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: auto;
+    border: 3px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: mod-photogallery-spin 0.9s linear infinite;
+}
+
+@keyframes mod-photogallery-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mod-photogallery-lightbox-stage[aria-busy="true"]::after {
+        animation: none;
+    }
+}

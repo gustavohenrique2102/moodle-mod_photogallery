@@ -32,4 +32,11 @@ $functions = [
         'ajax' => true,
         'capabilities' => 'mod/photogallery:manage',
     ],
+    'mod_photogallery_get_photos' => [
+        'classname' => \mod_photogallery\external\get_photos::class,
+        'description' => 'Returns one page of the photos a user can see in a gallery.',
+        'type' => 'read',
+        'ajax' => true,
+        'capabilities' => 'mod/photogallery:view',
+    ],
 ];

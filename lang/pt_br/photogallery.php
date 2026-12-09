@@ -74,6 +74,18 @@ $string['deletephoto'] =
     'Apagar foto';
 $string['deletephotoconfirm'] =
     'Apagar esta foto? Não será possível desfazer.';
+$string['downloadfile'] =
+    'Baixar arquivo ZIP';
+$string['downloadintro'] =
+    'O arquivo ZIP é preparado em segundo plano e fica disponível por um dia. Você recebe uma notificação quando ele estiver pronto. Limite: {$a->files} fotos ou {$a->size}.';
+$string['downloadprepare'] =
+    'Preparar arquivo ZIP';
+$string['downloadprepareagain'] =
+    'Preparar de novo com as fotos atuais';
+$string['downloadpreparing'] =
+    'Seu download está sendo preparado. Volte a esta página ou abra o link da notificação.';
+$string['downloadreadyinfo'] =
+    'Preparado em {$a->time} ({$a->size}).';
 $string['downloadzip'] =
     'Baixar fotos (ZIP)';
 $string['editedafterapproval'] =
@@ -139,10 +151,14 @@ $string['imagetoolarge'] =
     'A fotografia "{$a}" ultrapassa o tamanho permitido por arquivo.';
 $string['imagetotalpixelstoolarge'] =
     'As fotografias selecionadas ultrapassam o limite combinado de {$a} megapixels decodificados.';
+$string['importpending'] =
+    '{$a} arquivo(s) ZIP aguardando para serem adicionados a esta galeria.';
+$string['importqueued'] =
+    'As fotos do arquivo ZIP estão sendo adicionadas em segundo plano. Você receberá uma notificação quando estiverem prontas.';
 $string['importseparator'] = 'OU';
 $string['importzip'] = 'Importar pasta compactada';
 $string['importzip_help'] =
-    'Compacte fotografias estáticas JPEG, PNG ou WebP em um arquivo ZIP. As imagens compatíveis serão validadas e adicionadas automaticamente; o ZIP não será armazenado.';
+    'Compacte fotografias estáticas JPEG, PNG ou WebP em um arquivo ZIP. Depois de salvar, as fotos são conferidas e adicionadas em segundo plano, e você recebe uma notificação quando estiverem prontas. O ZIP é apagado em seguida.';
 $string['invalidimage'] =
     'O arquivo "{$a}" não é uma fotografia estática JPEG, PNG ou WebP válida.';
 $string['invalidmaxpersubmitter'] =
@@ -173,6 +189,26 @@ $string['mediaconflict'] =
     'A fotografia foi substituída enquanto estava sendo processada. Nenhuma alteração foi feita.';
 $string['medialockfailed'] =
     'A galeria está sendo atualizada por outro processo. Aguarde e tente novamente.';
+$string['messagedownloadfailedbody'] =
+    'Não foi possível preparar o arquivo ZIP de {$a->gallery} ({$a->course}): {$a->error} {$a->url}';
+$string['messagedownloadfailedsubject'] =
+    'Não foi possível preparar seu download de {$a->gallery}';
+$string['messagedownloadreadybody'] =
+    'O arquivo ZIP de {$a->gallery} ({$a->course}) está pronto. Ele fica disponível por um dia: {$a->url}';
+$string['messagedownloadreadysubject'] =
+    'Seu download de {$a->gallery} está pronto';
+$string['messageimportdonebody'] =
+    '{$a->count} foto(s) do seu arquivo ZIP foram adicionadas em {$a->gallery} ({$a->course}): {$a->url}';
+$string['messageimportdonesubject'] =
+    'Fotos adicionadas em {$a->gallery}';
+$string['messageimportfailedbody'] =
+    'Nenhuma foto do seu arquivo ZIP foi adicionada em {$a->gallery} ({$a->course}): {$a->error} {$a->url}';
+$string['messageimportfailedsubject'] =
+    'Não foi possível importar o arquivo ZIP de {$a->gallery}';
+$string['messageprovider:download'] =
+    'Seu download da galeria está pronto';
+$string['messageprovider:import'] =
+    'Fotos de um arquivo ZIP foram adicionadas a uma galeria';
 $string['messageprovider:submissionapproved'] =
     'Sua foto foi aprovada';
 $string['messageprovider:submissionpending'] =
@@ -415,6 +451,8 @@ $string['targetposition_help'] =
     'Informe a posição em que a fotografia deve aparecer e clique em “Mover”. As demais fotografias serão reorganizadas automaticamente.';
 $string['targetpositionforphoto'] =
     'Nova posição da foto {$a}';
+$string['taskcleanupdownloads'] =
+    'Apagar downloads antigos das galerias';
 $string['taskgeneratepreviews'] = 'Gerar prévias da Galeria de fotos';
 $string['teacherphotos'] =
     'Fotos do professor';
@@ -428,8 +466,6 @@ $string['unpublishedmedia'] =
 $string['viewmorephotos'] = 'Ver mais fotos';
 $string['zipareatoolarge'] =
     'As fotografias importadas ultrapassariam o limite total de armazenamento da galeria de {$a}.';
-$string['zipbusy'] =
-    'Seu download anterior de uma galeria ainda está sendo preparado. Tente de novo em instantes.';
 $string['zipcaptionsfile'] =
     'legendas.csv';
 $string['zipcolumnalttext'] =

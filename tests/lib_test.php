@@ -291,9 +291,9 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
-     * Tests that an invalid ZIP cannot partially update a gallery.
+     * A ZIP file is imported after the save; a bad one adds nothing and the teacher is told.
      */
-    public function test_update_validates_zip_before_persistent_changes(): void {
+    public function test_invalid_zip_is_rejected_by_background_import(): void {
         global $DB, $USER;
 
         $course = $this->getDataGenerator()->create_course();
@@ -347,29 +347,53 @@ final class lib_test extends \advanced_testcase {
             'importzip' => $zipdraftid,
         ];
 
-        $this->assert_moodle_exception_errorcode(
-            static function () use ($updated): void {
-                photogallery_update_instance($updated);
-            },
-            'invalidzipimage'
-        );
+        $sink = $this->redirectMessages();
+        $this->assertTrue(photogallery_update_instance($updated));
+        $this->assertSame(1, photogallery_count_queued_imports($context));
 
-        $record = $DB->get_record(
-            'photogallery',
-            ['id' => $gallery->id],
-            '*',
-            MUST_EXIST
-        );
-        $this->assertSame('Original gallery', $record->name);
-        $this->assertSame(6, (int) $record->previewcount);
+        // The save itself is applied at once.
+        $record = $DB->get_record('photogallery', ['id' => $gallery->id], '*', MUST_EXIST);
+        $this->assertSame('Must not persist', $record->name);
+        $this->assertSame(['photo-b.png'], array_keys($this->index_files_by_name(photogallery_get_images($context))));
 
-        $files = $this->index_files_by_name(
-            photogallery_get_images($context)
-        );
-        $this->assertSame(
-            ['photo-a.png', 'photo-b.png'],
-            array_keys($files)
-        );
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\import_zip::class);
+        ob_end_clean();
+
+        $this->assertSame(['photo-b.png'], array_keys($this->index_files_by_name(photogallery_get_images($context))));
+        $this->assertSame(0, photogallery_count_queued_imports($context));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertSame('import', $messages[0]->eventtype);
+        $this->assertStringContainsString('could not be imported', $messages[0]->subject);
+    }
+
+    /**
+     * A valid ZIP file adds its photos in the background, with no uploader.
+     */
+    public function test_valid_zip_is_imported_in_background(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $gallery = $this->getDataGenerator()->create_module('photogallery', [
+            'course' => $course->id,
+            'images' => $this->create_draft_area(['photo-a.png' => $this->png_one()]),
+            'importzip' => $this->create_zip_draft(['trip/photo-z.png' => $this->png_two()]),
+        ]);
+        $context = \core\context\module::instance($gallery->cmid);
+        $this->assertSame(['photo-a.png'], array_keys($this->index_files_by_name(photogallery_get_images($context))));
+
+        $sink = $this->redirectMessages();
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\import_zip::class);
+        ob_end_clean();
+
+        $files = $this->index_files_by_name(photogallery_get_images($context));
+        $this->assertSame(['photo-a.png', 'photo-z.png'], array_keys($files));
+        $this->assertNull($files['photo-z.png']->get_userid());
+        $this->assertTrue(photogallery_is_publishable_file($files['photo-z.png']));
+        $this->assertSame(2, $DB->count_records('photogallery_image', ['photogalleryid' => $gallery->id]));
+        $this->assertSame('Photos added to ' . $gallery->name, $sink->get_messages()[0]->subject);
     }
 
     /**

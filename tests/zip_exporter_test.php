@@ -190,6 +190,41 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * The download is prepared in the background, kept for its owner and deleted after a day.
+     */
+    public function test_background_download(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['a.png', 'b.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $this->setUser($teacher);
+
+        zip_exporter::queue($cm, (int) $teacher->id, 0);
+        zip_exporter::queue($cm, (int) $teacher->id, 0);
+        $this->assertTrue(zip_exporter::is_queued($cm, (int) $teacher->id, 0));
+        $this->assertSame(1, $DB->count_records('task_adhoc', ['userid' => $teacher->id]));
+
+        $sink = $this->redirectMessages();
+        ob_start();
+        $this->runAdhocTasks(\mod_photogallery\task\prepare_download::class);
+        ob_end_clean();
+
+        $this->assertFalse(zip_exporter::is_queued($cm, (int) $teacher->id, 0));
+        $file = zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0);
+        $this->assertNotNull($file);
+        $this->assertSame('Trip photos.zip', $file->get_filename());
+        $this->assertNull(zip_exporter::get_prepared($cm->context, (int) get_admin()->id, 0));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertSame('download', $messages[0]->eventtype);
+
+        // Old downloads are removed.
+        $DB->set_field('files', 'timecreated', time() - DAYSECS - 1, ['id' => $file->get_id()]);
+        $this->assertNull(zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0));
+        $this->assertSame(1, zip_exporter::delete_expired());
+        $this->assertFalse($DB->record_exists('files', ['id' => $file->get_id()]));
+    }
+
+    /**
      * The download capability is given to teachers, not students.
      */
     public function test_capability(): void {

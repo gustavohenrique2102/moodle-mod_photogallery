@@ -110,29 +110,39 @@ $filter = optional_param('filter', 'all', PARAM_ALPHA);
 $cminfo = get_fast_modinfo($course)->get_cm($cm->id);
 $renderer = $PAGE->get_renderer('core');
 
-// Teacher photos come first, in the order chosen by the teacher.
-$metadata = photogallery_get_image_metadata(
-    (int) $photogallery->id
-);
-$teacheritems = \mod_photogallery\output\item_builder::teacher_items(
-    photogallery_get_display_images($context, (int) $photogallery->id, $metadata),
-    $context,
-    (string) $photogallery->name,
-    $metadata,
-    'grid'
-);
-
-// Student photos follow the groups and the moderation rules.
+// Teacher photos come first, in the teacher's order, then student photos.
+// Only the current page is built; the photo viewer loads the rest when needed.
 $groupmenu = groups_print_activity_menu($cminfo, $PAGE->url, true);
 $groupfilter = (int) groups_get_activity_group($cminfo, true);
-$studentitems = \mod_photogallery\output\item_builder::student_items(
-    \mod_photogallery\local\submission_manager::get_visible($photogallery, $cminfo, (int) $USER->id, $groupfilter),
+$everything = new \mod_photogallery\local\collection(
     $photogallery,
-    $context,
-    $renderer,
+    $cminfo,
     (int) $USER->id,
-    'grid'
+    \mod_photogallery\local\collection::SCOPE_GALLERY,
+    'all',
+    $groupfilter
 );
+$counts = [
+    'all' => $everything->count(),
+    'teacher' => $everything->count_teacher(),
+    'students' => $everything->count_students(),
+];
+if ($counts['students'] === 0 || !in_array($filter, \mod_photogallery\output\gallery::FILTERS, true)) {
+    $filter = 'all';
+}
+$photos = $filter === 'all' ? $everything : new \mod_photogallery\local\collection(
+    $photogallery,
+    $cminfo,
+    (int) $USER->id,
+    \mod_photogallery\local\collection::SCOPE_GALLERY,
+    $filter,
+    $groupfilter
+);
+$perpage = \mod_photogallery\output\gallery::PER_PAGE;
+$total = $photos->count();
+$page = min(optional_param('page', 0, PARAM_INT), max(0, (int) ceil($total / $perpage) - 1));
+$page = max(0, $page);
+$pageitems = $photos->get_items($page * $perpage, $perpage, $renderer, 'grid');
 
 $actions = [];
 if (has_capability('mod/photogallery:manage', $context)) {
@@ -144,7 +154,7 @@ if (has_capability('mod/photogallery:manage', $context)) {
 }
 if (
     has_capability('mod/photogallery:moderate', $context)
-    && (!empty($photogallery->allowsubmissions) || !empty($studentitems))
+    && (!empty($photogallery->allowsubmissions) || $counts['students'] > 0)
 ) {
     $pendingcount = \mod_photogallery\local\submission_manager::count_pending_for_moderator($cminfo, (int) $USER->id);
     $actions[] = html_writer::link(
@@ -157,7 +167,7 @@ if (
         ['class' => 'btn btn-outline-secondary']
     );
 }
-if (has_capability('mod/photogallery:downloadall', $context) && (!empty($teacheritems) || !empty($studentitems))) {
+if (has_capability('mod/photogallery:downloadall', $context) && $counts['all'] > 0) {
     $actions[] = html_writer::link(
         new moodle_url('/mod/photogallery/download.php', ['id' => $cm->id]),
         get_string('downloadzip', 'mod_photogallery'),
@@ -174,6 +184,13 @@ if (\mod_photogallery\local\submission_manager::can_submit($photogallery, $conte
 
 echo $OUTPUT->header();
 echo photogallery_unpublished_media_notice($context);
+if (has_capability('mod/photogallery:manage', $context) && ($queuedimports = photogallery_count_queued_imports($context))) {
+    echo $OUTPUT->notification(
+        get_string('importpending', 'mod_photogallery', $queuedimports),
+        \core\output\notification::NOTIFY_INFO,
+        false
+    );
+}
 
 if ($actions) {
     echo html_writer::div(implode('', $actions), 'mod-photogallery-actions mod-photogallery-page-actions');
@@ -202,11 +219,21 @@ if (
 
 echo $groupmenu;
 
+$baseurl = new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id]);
 echo $renderer->render(new \mod_photogallery\output\gallery(
-    $teacheritems,
-    $studentitems,
+    $pageitems,
+    $counts,
     $filter,
-    new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id])
+    $baseurl,
+    [
+        'cmid' => (int) $cm->id,
+        'scope' => \mod_photogallery\local\collection::SCOPE_GALLERY,
+        'filter' => $filter,
+        'groupid' => $groupfilter,
+        'total' => $total,
+        'offset' => $page * $perpage,
+    ]
 ));
+echo $OUTPUT->paging_bar($total, $page, $perpage, new moodle_url($baseurl, ['filter' => $filter]));
 
 echo $OUTPUT->footer();

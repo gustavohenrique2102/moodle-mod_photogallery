@@ -47,6 +47,163 @@ final class zip_exporter {
     /** @var int Most bytes of photographs in one download (2 GB). */
     public const MAX_BYTES = 2147483648;
 
+    /** @var string File area of the prepared downloads, one item per user. */
+    public const FILEAREA = 'export';
+
+    /** @var int Seconds a prepared download is kept. */
+    public const KEEP_FOR = DAYSECS;
+
+    /**
+     * Asks for a download to be prepared in the background.
+     *
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Only this group when positive.
+     * @return void
+     */
+    public static function queue(\cm_info $cm, int $userid, int $groupfilter): void {
+        $task = new \mod_photogallery\task\prepare_download();
+        $task->set_userid($userid);
+        $task->set_custom_data((object) ['cmid' => (int) $cm->id, 'groupid' => max(0, $groupfilter)]);
+        // The same request twice is queued once.
+        \core\task\manager::queue_adhoc_task($task, true);
+    }
+
+    /**
+     * Whether a download for this user and group is waiting to be prepared.
+     *
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Group.
+     * @return bool
+     */
+    public static function is_queued(\cm_info $cm, int $userid, int $groupfilter): bool {
+        global $DB;
+
+        return $DB->record_exists_select(
+            'task_adhoc',
+            'classname = :classname AND userid = :userid AND ' . $DB->sql_compare_text('customdata', 255) . ' = :customdata',
+            [
+                'classname' => '\\' . \mod_photogallery\task\prepare_download::class,
+                'userid' => $userid,
+                'customdata' => json_encode((object) ['cmid' => (int) $cm->id, 'groupid' => max(0, $groupfilter)]),
+            ]
+        );
+    }
+
+    /**
+     * Returns the prepared download of a user for a group, if it is still kept.
+     *
+     * @param context_module $context Activity context.
+     * @param int $userid User.
+     * @param int $groupfilter Group.
+     * @return stored_file|null
+     */
+    public static function get_prepared(context_module $context, int $userid, int $groupfilter): ?stored_file {
+        $files = get_file_storage()->get_directory_files(
+            $context->id,
+            'mod_photogallery',
+            self::FILEAREA,
+            $userid,
+            self::group_path($groupfilter),
+            false,
+            false
+        );
+        foreach ($files as $file) {
+            if ((int) $file->get_timecreated() > time() - self::KEEP_FOR) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Builds the archive and keeps it for the user.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid User downloading.
+     * @param int $groupfilter Only this group when positive.
+     * @return stored_file
+     * @throws \moodle_exception When there is nothing to download or the limits are exceeded.
+     */
+    public static function prepare(stdClass $gallery, \cm_info $cm, int $userid, int $groupfilter): stored_file {
+        $context = context_module::instance($cm->id);
+        $entries = self::get_entries($gallery, $cm, $userid, $groupfilter);
+        if (!$entries) {
+            throw new \moodle_exception('zipnothing', 'mod_photogallery');
+        }
+        $limit = self::check_limits($entries);
+        if ($limit !== null) {
+            throw new \moodle_exception($limit, 'mod_photogallery', '', (object) [
+                'files' => self::MAX_FILES,
+                'size' => display_size(self::MAX_BYTES),
+            ]);
+        }
+
+        $zippath = make_request_directory() . '/gallery.zip';
+        if (!get_file_packer('application/zip')->archive_to_pathname($entries, $zippath)) {
+            throw new \moodle_exception('zipcreatefailed', 'mod_photogallery');
+        }
+
+        $fs = get_file_storage();
+        $path = self::group_path($groupfilter);
+        foreach ($fs->get_directory_files($context->id, 'mod_photogallery', self::FILEAREA, $userid, $path, false, false) as $old) {
+            $old->delete();
+        }
+        $file = $fs->create_file_from_pathname([
+            'contextid' => $context->id,
+            'component' => 'mod_photogallery',
+            'filearea' => self::FILEAREA,
+            'itemid' => $userid,
+            'filepath' => $path,
+            'filename' => self::get_filename($gallery, $context),
+            'userid' => $userid,
+        ], $zippath);
+        @unlink($zippath);
+
+        return $file;
+    }
+
+    /**
+     * Deletes prepared downloads older than {@see self::KEEP_FOR}.
+     *
+     * @return int Files deleted.
+     */
+    public static function delete_expired(): int {
+        global $DB;
+
+        $records = $DB->get_records_select(
+            'files',
+            "component = 'mod_photogallery' AND filearea = :area AND filename <> '.' AND timecreated < :before",
+            ['area' => self::FILEAREA, 'before' => time() - self::KEEP_FOR],
+            '',
+            'id'
+        );
+        $fs = get_file_storage();
+        $deleted = 0;
+        foreach ($records as $record) {
+            $file = $fs->get_file_by_id($record->id);
+            if ($file) {
+                $file->delete();
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Folder of the prepared download for a group.
+     *
+     * @param int $groupfilter Group, 0 for all.
+     * @return string
+     */
+    private static function group_path(int $groupfilter): string {
+        return '/' . max(0, $groupfilter) . '/';
+    }
+
     /**
      * Checks an archive against the download limits before it is built.
      *

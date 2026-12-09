@@ -204,14 +204,13 @@ function photogallery_cleanup_draft_snapshots(
 }
 
 /**
- * Validates, imports and sanitises submitted image drafts before persistence.
+ * Validates and sanitises submitted image drafts before persistence.
  *
- * ZIP photographs are first staged in the regular images draft. Nothing in
- * the activity context is changed until all submitted content is valid and
- * safe to store.
+ * Nothing in the activity context is changed until all submitted content is
+ * valid and safe to store.
  *
  * @param int $imagesdraftitemid Images draft item ID.
- * @param int $zipdraftitemid ZIP draft item ID.
+ * @param int $zipdraftitemid ZIP draft item ID, ignored: ZIP files are imported in the background.
  * @param int $coverdraftitemid Cover draft item ID.
  * @param stdClass $course Course record.
  * @return array{imagesdraftitemid: int, coverdraftitemid: int,
@@ -226,20 +225,9 @@ function photogallery_prepare_image_drafts(
     $imageoptions = photogallery_get_filemanager_options($course);
     $coveroptions = photogallery_get_cover_filemanager_options($course);
 
-    if ($zipdraftitemid > 0) {
-        // The form has already validated the archive. import_to_draft() validates
-        // it again while extracting, and the combined limits (cover included) are
-        // re-checked below after sanitisation, so no extra extraction pass is needed.
-        if ($imagesdraftitemid <= 0) {
-            $imagesdraftitemid = file_get_unused_draft_itemid();
-        }
-
-        \mod_photogallery\local\zip_importer::import_to_draft(
-            $zipdraftitemid,
-            $imagesdraftitemid,
-            $course
-        );
-    }
+    // A ZIP file is not opened here: it is added in the background after the save,
+    // see photogallery_queue_zip_import().
+    unset($zipdraftitemid);
 
     $imagessnapshotid = 0;
     $coversnapshotid = 0;
@@ -324,6 +312,62 @@ function photogallery_prepare_image_drafts(
 }
 
 /**
+ * Keeps an uploaded ZIP file and asks for its photos to be added in the background.
+ *
+ * Extracting, checking and re-encoding many photos takes long, so the activity
+ * is saved at once and the teacher is notified when the photos are in.
+ *
+ * @param int $zipdraftitemid ZIP draft item ID.
+ * @param \context $context Activity context.
+ * @param int $userid Teacher who uploaded it.
+ * @return bool Whether an import was queued.
+ */
+function photogallery_queue_zip_import(int $zipdraftitemid, \context $context, int $userid): bool {
+    if ($zipdraftitemid <= 0) {
+        return false;
+    }
+    $files = \mod_photogallery\local\zip_importer::get_draft_files($zipdraftitemid);
+    $zip = reset($files);
+    if (!$zip instanceof stored_file) {
+        return false;
+    }
+
+    $queued = get_file_storage()->create_file_from_storedfile([
+        'contextid' => $context->id,
+        'component' => 'mod_photogallery',
+        'filearea' => \mod_photogallery\task\import_zip::FILEAREA,
+        'itemid' => 0,
+        'filepath' => '/',
+        'filename' => $userid . '-' . time() . '-' . random_string(8) . '.zip',
+        'userid' => $userid,
+    ], $zip);
+
+    $task = new \mod_photogallery\task\import_zip();
+    $task->set_userid($userid);
+    $task->set_custom_data((object) ['cmid' => (int) $context->instanceid, 'fileid' => (int) $queued->get_id()]);
+    \core\task\manager::queue_adhoc_task($task);
+
+    return true;
+}
+
+/**
+ * Number of ZIP files of a gallery waiting to be imported.
+ *
+ * @param \context $context Activity context.
+ * @return int
+ */
+function photogallery_count_queued_imports(\context $context): int {
+    return count(get_file_storage()->get_area_files(
+        $context->id,
+        'mod_photogallery',
+        \mod_photogallery\task\import_zip::FILEAREA,
+        0,
+        'id',
+        false
+    ));
+}
+
+/**
  * Removes the uploader from the teacher photographs and the cover.
  *
  * These areas are course content, not personal data: the File API copies
@@ -383,7 +427,7 @@ function photogallery_add_instance_locked(
     stdClass $photogallery,
     $mform = null
 ): int {
-    global $DB;
+    global $DB, $USER;
 
     $cmid = (int) $photogallery->coursemodule;
 
@@ -521,6 +565,7 @@ function photogallery_add_instance_locked(
         $context,
         (int) ($photogallery->previewcount ?? 6)
     );
+    photogallery_queue_zip_import($zipdraftitemid, $context, (int) $USER->id);
 
     return (int) $photogallery->id;
 }
@@ -561,7 +606,7 @@ function photogallery_update_instance_locked(
     stdClass $photogallery,
     $mform = null
 ): bool {
-    global $DB;
+    global $DB, $USER;
 
     $cmid = (int) $photogallery->coursemodule;
     $imagesdraftitemid = (int) (
@@ -688,6 +733,7 @@ function photogallery_update_instance_locked(
         $context,
         (int) ($photogallery->previewcount ?? 6)
     );
+    photogallery_queue_zip_import($zipdraftitemid, $context, (int) $USER->id);
 
     return true;
 }
@@ -1007,6 +1053,7 @@ function photogallery_pluginfile(
         'thumbs',
         \mod_photogallery\local\submission_manager::FILEAREA,
         \mod_photogallery\local\submission_manager::THUMBS_FILEAREA,
+        \mod_photogallery\local\zip_exporter::FILEAREA,
     ];
 
     if (
@@ -1024,6 +1071,28 @@ function photogallery_pluginfile(
 
     if (!has_capability('mod/photogallery:view', $context)) {
         return false;
+    }
+
+    // A prepared download is only for the user who asked for it, and only while it is kept.
+    if ($filearea === \mod_photogallery\local\zip_exporter::FILEAREA) {
+        global $USER;
+
+        $itemid = (int) array_shift($args);
+        $filename = (string) array_pop($args);
+        $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
+        if ($itemid !== (int) $USER->id || !has_capability('mod/photogallery:downloadall', $context)) {
+            return false;
+        }
+        $file = get_file_storage()->get_file($context->id, 'mod_photogallery', $filearea, $itemid, $filepath, $filename);
+        if (
+            !$file
+            || $file->is_directory()
+            || (int) $file->get_timecreated() <= time() - \mod_photogallery\local\zip_exporter::KEEP_FOR
+        ) {
+            return false;
+        }
+        \core\session\manager::write_close();
+        send_stored_file($file, 0, 0, true, ['cacheability' => 'private'] + $options);
     }
 
     /*
@@ -1449,66 +1518,18 @@ function photogallery_cm_info_view(\cm_info $cm): void {
         $previewcount = 6;
     }
 
-    $metadata = photogallery_get_image_metadata(
-        (int) $photogallery->id
-    );
-
     $renderer = $PAGE->get_renderer('core');
 
-    $teacherfiles = array_values(photogallery_get_display_images(
-        $modulecontext,
-        (int) $photogallery->id,
-        $metadata
-    ));
-
-    // Published student photos fill the tiles left after the teacher photos.
-    $submissions = array_values(\mod_photogallery\local\submission_manager::get_visible(
+    // Only the tiles on show are built; the photo viewer loads the others when needed.
+    $photos = new \mod_photogallery\local\collection(
         $photogallery,
         $cm,
         (int) $USER->id,
-        0,
-        \mod_photogallery\local\submission_manager::STATUS_PUBLISHED
-    ));
-
-    $total = count($teacherfiles) + count($submissions);
-    $shown = \mod_photogallery\output\preview::tile_count($previewcount, $total);
-    $teachershown = min($shown, count($teacherfiles));
-
-    $items = array_merge(
-        \mod_photogallery\output\item_builder::teacher_items(
-            array_slice($teacherfiles, 0, $teachershown),
-            $modulecontext,
-            (string) $photogallery->name,
-            $metadata,
-            'mosaic'
-        ),
-        \mod_photogallery\output\item_builder::teacher_items(
-            array_slice($teacherfiles, $teachershown),
-            $modulecontext,
-            (string) $photogallery->name,
-            $metadata,
-            null,
-            $teachershown + 1
-        ),
-        // Only the tiles on show use the mosaic previews; the rest feed the
-        // photo viewer and use the small previews they already have.
-        \mod_photogallery\output\item_builder::student_items(
-            array_slice($submissions, 0, $shown - $teachershown),
-            $photogallery,
-            $modulecontext,
-            $renderer,
-            (int) $USER->id,
-            'mosaic'
-        ),
-        \mod_photogallery\output\item_builder::student_items(
-            array_slice($submissions, $shown - $teachershown),
-            $photogallery,
-            $modulecontext,
-            $renderer,
-            (int) $USER->id,
-            'grid'
-        )
+        \mod_photogallery\local\collection::SCOPE_MOSAIC
     );
+    $total = $photos->count();
+    $shown = \mod_photogallery\output\preview::tile_count($previewcount, $total);
+    $items = $photos->get_items(0, $shown, $renderer, 'mosaic');
 
     $intro = '';
 
@@ -1546,7 +1567,8 @@ function photogallery_cm_info_view(\cm_info $cm): void {
         $previewcount,
         $galleryurl,
         $intro,
-        $submiturl
+        $submiturl,
+        (int) $cm->id
     );
 
     $html = $renderer->render($preview);

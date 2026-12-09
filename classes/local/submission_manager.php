@@ -627,6 +627,8 @@ final class submission_manager {
      * @param int $userid Viewer ID.
      * @param int $groupfilter Only this group when positive.
      * @param int|null $status Only this status when given.
+     * @param int $limitfrom First record to return, for paging.
+     * @param int $limitnum Most records to return, 0 for all.
      * @return stdClass[] Submission records indexed by ID.
      */
     public static function get_visible(
@@ -634,7 +636,9 @@ final class submission_manager {
         \cm_info $cm,
         int $userid,
         int $groupfilter = 0,
-        ?int $status = null
+        ?int $status = null,
+        int $limitfrom = 0,
+        int $limitnum = 0
     ): array {
         global $DB;
 
@@ -645,8 +649,34 @@ final class submission_manager {
                FROM {photogallery_submission} s
               WHERE {$where}
            ORDER BY s.timecreated DESC, s.id DESC",
-            $params
+            $params,
+            $limitfrom,
+            $limitnum
         );
+    }
+
+    /**
+     * Counts the student photos {@see self::get_visible()} would return.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid Viewer ID.
+     * @param int $groupfilter Only this group when positive.
+     * @param int|null $status Only this status when given.
+     * @return int
+     */
+    public static function count_visible(
+        stdClass $gallery,
+        \cm_info $cm,
+        int $userid,
+        int $groupfilter = 0,
+        ?int $status = null
+    ): int {
+        global $DB;
+
+        [$where, $params] = self::visible_sql($gallery, $cm, $userid, $groupfilter, $status);
+
+        return (int) $DB->count_records_sql("SELECT COUNT(1) FROM {photogallery_submission} s WHERE {$where}", $params);
     }
 
     /**

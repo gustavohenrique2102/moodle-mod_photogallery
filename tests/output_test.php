@@ -147,15 +147,11 @@ final class output_test extends \advanced_testcase {
         $baseurl = new \moodle_url('/mod/photogallery/view.php', ['id' => $cm->id]);
 
         $build = function (int $userid, string $filter) use ($gallery, $cm, $output, $baseurl): \stdClass {
-            $items = output\item_builder::student_items(
-                submission_manager::get_visible($gallery, $cm, $userid),
-                $gallery,
-                $cm->context,
-                $output,
-                $userid,
-                'grid'
-            );
-            return (new output\gallery([], $items, $filter, $baseurl))->export_for_template($output);
+            $all = new \mod_photogallery\local\collection($gallery, $cm, $userid);
+            $counts = ['all' => $all->count(), 'teacher' => $all->count_teacher(), 'students' => $all->count_students()];
+            $photos = new \mod_photogallery\local\collection($gallery, $cm, $userid, 'gallery', $filter);
+            $items = $photos->get_items(0, 30, $output);
+            return (new output\gallery($items, $counts, $filter, $baseurl))->export_for_template($output);
         };
 
         $this->setUser($owner);

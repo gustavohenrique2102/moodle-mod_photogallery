@@ -7,7 +7,8 @@ mosaic and as a complete gallery with an accessible enlarged viewer.
 
 ## Main features
 
-- Multiple image upload and ZIP folder import.
+- Multiple image upload and ZIP folder import (the photos of a ZIP file are
+  checked and added in the background after saving, with a notification).
 - Optional featured image.
 - Course-page mosaic with 3, 4, 5, 6, 8, 9, or 12 tiles.
 - Captions and alternative text in **Manage gallery**, and drag-and-drop
@@ -64,7 +65,10 @@ graded.
 
 **Download photos (ZIP)** on the gallery page
 (`mod/photogallery:downloadall`, given to teachers, non-editing teachers, and
-managers) downloads a ZIP file with:
+managers) prepares a ZIP file in the background (Moodle cron must be running).
+The user gets a notification when it is ready and downloads it from the same
+page. Only that user can download it, and it is deleted after one day. It
+contains:
 
 - `teacher/`: the teacher's photos, numbered in display order;
 - `class/`: published student photos, named after their author;
@@ -75,8 +79,8 @@ managers) downloads a ZIP file with:
 Folder and column names follow the user's language. Only published photos are
 included. In separate groups mode the file follows
 the group selected on the gallery page. A download holds at most 1,000 photos
-or 2 GB, and each person prepares one download at a time; for a larger
-gallery, pick a group first.
+or 2 GB; for a larger gallery, pick a group first. Asking again while a
+download is being prepared does not start a second one.
 
 ## Requirements
 
@@ -126,7 +130,14 @@ they are neither listed nor served, and managers see how many photos are
 waiting. A photo that cannot be cleaned stays hidden and should be replaced.
 
 Pages only ever load small previews. While a preview is being prepared, a light
-placeholder is shown; the full photo loads only when someone opens it.
+placeholder is shown; the full photo loads only when someone opens it. The gallery
+page shows 30 photos at a time, and the course page only builds the tiles it
+shows; the photo viewer loads the other photos from the server as the user
+moves through them.
+
+Student photos restored from a backup are re-encoded and get their previews in
+the background, in batches; a restored file that is not a valid image is
+removed.
 
 The display order is managed in **Manage gallery > Order** by dragging the
 photos, or with the keyboard. The featured image always remains first.
@@ -144,7 +155,8 @@ when sending a photo back is stored with the photo and included in the export.
 
 The ZIP download contains student photos and names, so it carries the same
 personal data as the gallery itself; `mod/photogallery:downloadall` is marked
-as a personal-data risk.
+as a personal-data risk. Prepared downloads are kept for one day only, and are
+deleted at once when a privacy request deletes student photos of the gallery.
 
 Re-encoding removes embedded camera and location metadata, but the visible
 photograph and its caption may still contain personal information. Site

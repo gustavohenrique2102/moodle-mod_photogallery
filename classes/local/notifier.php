@@ -100,6 +100,49 @@ final class notifier {
     }
 
     /**
+     * Tells a user that the gallery download they asked for is ready, or why it is not.
+     *
+     * @param stdClass $user Recipient.
+     * @param \cm_info $cm Course module.
+     * @param moodle_url $url Download page.
+     * @param string|null $error Reason it could not be prepared, or null when ready.
+     * @return void
+     */
+    public static function download_finished(stdClass $user, \cm_info $cm, moodle_url $url, ?string $error = null): void {
+        self::send(
+            'download',
+            \core_user::get_noreply_user(),
+            $user,
+            $cm,
+            $url,
+            ['error' => (string) $error],
+            $error === null ? 'downloadready' : 'downloadfailed'
+        );
+    }
+
+    /**
+     * Tells a teacher that the photos of a ZIP file were added, or why not.
+     *
+     * @param stdClass $user Recipient.
+     * @param \cm_info $cm Course module.
+     * @param int $count Photos added.
+     * @param string|null $error Reason the import failed, or null.
+     * @return void
+     */
+    public static function import_finished(stdClass $user, \cm_info $cm, int $count, ?string $error = null): void {
+        $url = new moodle_url('/mod/photogallery/view.php', ['id' => $cm->id]);
+        self::send(
+            'import',
+            \core_user::get_noreply_user(),
+            $user,
+            $cm,
+            $url,
+            ['count' => $count, 'error' => (string) $error],
+            $error === null ? 'importdone' : 'importfailed'
+        );
+    }
+
+    /**
      * Returns the enrolled, active moderators who can see the photo's group.
      *
      * @param stdClass $submission Submission record.
@@ -152,6 +195,7 @@ final class notifier {
      * @param \cm_info $cm Course module.
      * @param moodle_url $url Link in the message.
      * @param array $extra Extra placeholders for the strings.
+     * @param string|null $stringname Name used in the subject and body strings, when not the provider name.
      * @return void
      */
     private static function send(
@@ -160,8 +204,10 @@ final class notifier {
         stdClass $to,
         \cm_info $cm,
         moodle_url $url,
-        array $extra
+        array $extra,
+        ?string $stringname = null
     ): void {
+        $stringname = $stringname ?? $name;
         $strings = get_string_manager();
         $lang = !empty($to->lang) ? $to->lang : null;
         $a = (object) array_merge([
@@ -177,8 +223,8 @@ final class notifier {
         $message->userto = $to;
         $message->notification = 1;
         $message->courseid = (int) $cm->course;
-        $message->subject = $strings->get_string('message' . $name . 'subject', 'mod_photogallery', $a, $lang);
-        $message->fullmessage = $strings->get_string('message' . $name . 'body', 'mod_photogallery', $a, $lang);
+        $message->subject = $strings->get_string('message' . $stringname . 'subject', 'mod_photogallery', $a, $lang);
+        $message->fullmessage = $strings->get_string('message' . $stringname . 'body', 'mod_photogallery', $a, $lang);
         $message->fullmessageformat = FORMAT_PLAIN;
         $message->fullmessagehtml = text_to_html(s($message->fullmessage), false, false, true);
         $message->smallmessage = $message->subject;

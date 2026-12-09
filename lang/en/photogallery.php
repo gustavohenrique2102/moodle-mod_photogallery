@@ -74,6 +74,18 @@ $string['deletephoto'] =
     'Delete photo';
 $string['deletephotoconfirm'] =
     'Delete this photo? This cannot be undone.';
+$string['downloadfile'] =
+    'Download ZIP file';
+$string['downloadintro'] =
+    'The ZIP file is prepared in the background and kept for one day. You get a notification when it is ready. Limit: {$a->files} photos or {$a->size}.';
+$string['downloadprepare'] =
+    'Prepare ZIP file';
+$string['downloadprepareagain'] =
+    'Prepare again with the current photos';
+$string['downloadpreparing'] =
+    'Your download is being prepared. Come back to this page, or open the link in the notification.';
+$string['downloadreadyinfo'] =
+    'Prepared on {$a->time} ({$a->size}).';
 $string['downloadzip'] =
     'Download photos (ZIP)';
 $string['editedafterapproval'] =
@@ -140,10 +152,14 @@ $string['imagetoolarge'] =
     'The photograph "{$a}" exceeds the allowed file size.';
 $string['imagetotalpixelstoolarge'] =
     'The selected photographs exceed the combined decoded-image limit of {$a} megapixels.';
+$string['importpending'] =
+    '{$a} ZIP file(s) waiting to be added to this gallery.';
+$string['importqueued'] =
+    'The photos of the ZIP file are being added in the background. You will get a notification when they are ready.';
 $string['importseparator'] = 'OR';
 $string['importzip'] = 'Import compressed folder';
 $string['importzip_help'] =
-    'Compress static JPEG, PNG, or WebP photographs as a ZIP file and upload it. Compatible images will be validated and added automatically; the ZIP file will not be stored.';
+    'Compress static JPEG, PNG, or WebP photographs as a ZIP file and upload it. After you save, the photographs are checked and added in the background, and you get a notification when they are in. The ZIP file is deleted afterwards.';
 $string['invalidimage'] =
     'The file "{$a}" is not a valid static JPEG, PNG, or WebP photograph.';
 $string['invalidmaxpersubmitter'] =
@@ -174,6 +190,26 @@ $string['mediaconflict'] =
     'The photograph was replaced while it was being processed. No changes were made.';
 $string['medialockfailed'] =
     'The gallery is being updated by another process. Please wait and try again.';
+$string['messagedownloadfailedbody'] =
+    'The ZIP file of {$a->gallery} ({$a->course}) could not be prepared: {$a->error} {$a->url}';
+$string['messagedownloadfailedsubject'] =
+    'Your download of {$a->gallery} could not be prepared';
+$string['messagedownloadreadybody'] =
+    'The ZIP file of {$a->gallery} ({$a->course}) is ready. It is kept for one day: {$a->url}';
+$string['messagedownloadreadysubject'] =
+    'Your download of {$a->gallery} is ready';
+$string['messageimportdonebody'] =
+    '{$a->count} photo(s) from your ZIP file were added to {$a->gallery} ({$a->course}): {$a->url}';
+$string['messageimportdonesubject'] =
+    'Photos added to {$a->gallery}';
+$string['messageimportfailedbody'] =
+    'No photos from your ZIP file were added to {$a->gallery} ({$a->course}): {$a->error} {$a->url}';
+$string['messageimportfailedsubject'] =
+    'The ZIP file for {$a->gallery} could not be imported';
+$string['messageprovider:download'] =
+    'Your gallery download is ready';
+$string['messageprovider:import'] =
+    'Photos from a ZIP file were added to a gallery';
 $string['messageprovider:submissionapproved'] =
     'Your photo was approved';
 $string['messageprovider:submissionpending'] =
@@ -416,6 +452,8 @@ $string['targetposition_help'] =
     'Enter the position where the photograph should appear and click “Move”. The other photographs will be reorganised automatically.';
 $string['targetpositionforphoto'] =
     'New position for photo {$a}';
+$string['taskcleanupdownloads'] =
+    'Delete old gallery downloads';
 $string['taskgeneratepreviews'] = 'Generate Photo gallery previews';
 $string['teacherphotos'] =
     'Teacher photos';
@@ -429,8 +467,6 @@ $string['unpublishedmedia'] =
 $string['viewmorephotos'] = 'View more photos';
 $string['zipareatoolarge'] =
     'The imported photographs would exceed the gallery storage limit of {$a}.';
-$string['zipbusy'] =
-    'Your previous download of a gallery is still being prepared. Try again in a moment.';
 $string['zipcaptionsfile'] =
     'captions.csv';
 $string['zipcolumnalttext'] =

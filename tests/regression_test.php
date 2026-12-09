@@ -195,7 +195,7 @@ final class regression_test extends \advanced_testcase {
             'Pais & Filhos',
             $metadata,
             'grid'
-        ));
+        ), ['all' => 1, 'teacher' => 1, 'students' => 0]);
         $output = $PAGE->get_renderer('core');
         $data = $renderable->export_for_template($output);
 
