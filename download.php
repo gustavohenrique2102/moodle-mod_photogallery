@@ -46,6 +46,22 @@ if (!$entries) {
     redirect($viewurl, get_string('zipnothing', 'mod_photogallery'), null, \core\output\notification::NOTIFY_INFO);
 }
 
+$limit = zip_exporter::check_limits($entries);
+if ($limit !== null) {
+    redirect($viewurl, get_string($limit, 'mod_photogallery', (object) [
+        'files' => zip_exporter::MAX_FILES,
+        'size' => display_size(zip_exporter::MAX_BYTES),
+    ]), null, \core\output\notification::NOTIFY_WARNING);
+}
+
+// One download at a time per person, so repeated clicks do not pile up archives.
+$lockfactory = \core\lock\lock_config::get_lock_factory('mod_photogallery_download');
+$lock = $lockfactory->get_lock('user' . $USER->id, 0);
+if (!$lock) {
+    redirect($viewurl, get_string('zipbusy', 'mod_photogallery'), null, \core\output\notification::NOTIFY_WARNING);
+}
+\core_shutdown_manager::register_function(static fn() => $lock->release());
+
 \core\session\manager::write_close();
 core_php_time_limit::raise();
 raise_memory_limit(MEMORY_EXTRA);

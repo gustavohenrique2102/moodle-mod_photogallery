@@ -126,27 +126,39 @@ final class sanitize_existing_media extends adhoc_task {
                     );
 
                     foreach ($files as $file) {
+                        // Rewriting the file and moving its caption to the new content
+                        // happen together, so a failure in between cannot lose the caption.
+                        $transaction = $DB->start_delegated_transaction();
                         try {
                             // The sanitiser rewrites a freshly loaded copy of the file, so
                             // $file is stale afterwards. Use the returned mapping, which
                             // carries both the old and new content hashes.
                             $mapping = image_validator::sanitize_stored_file($file);
-                            if ($mapping === null) {
-                                continue;
+                            if ($mapping !== null) {
+                                metadata_manager::adopt_sanitized_content(
+                                    (int) $gallery->id,
+                                    $context,
+                                    $filearea,
+                                    [$mapping]
+                                );
+                                $changed = true;
                             }
-
-                            $changed = true;
-                            metadata_manager::adopt_sanitized_content(
-                                (int) $gallery->id,
-                                $context,
-                                $filearea,
-                                [$mapping]
-                            );
-                        } catch (moodle_exception $exception) {
+                            $transaction->allow_commit();
+                        } catch (\Throwable $exception) {
+                            try {
+                                $transaction->rollback($exception);
+                            } catch (\Throwable $ignored) {
+                                // Rolled back; the reason is logged below.
+                                unset($ignored);
+                            }
+                            // A rejected image stays hidden; any other error is tried again on the next run.
+                            $kind = $exception instanceof moodle_exception
+                                && !$exception instanceof \dml_exception ? 'rejected' : 'will retry';
                             mtrace(
-                                'Photo gallery legacy media kept unchanged: gallery '
-                                . $gallery->id . ', file ' . $file->get_id()
-                                . ' (' . $exception->getMessage() . ')'
+                                'Photo gallery media not sanitised (' . $kind . '): gallery ' . $gallery->id
+                                . ', ' . $filearea . ' file ' . $file->get_id()
+                                . ' "' . $file->get_filepath() . $file->get_filename() . '": '
+                                . $exception->getMessage()
                             );
                         }
                     }

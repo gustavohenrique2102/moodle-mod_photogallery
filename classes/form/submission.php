@@ -94,6 +94,7 @@ class submission extends \moodleform {
             ['size' => 60, 'maxlength' => submission_manager::ALTTEXT_MAX_LENGTH]
         );
         $mform->setType('alttext', PARAM_TEXT);
+        $mform->addRule('alttext', get_string('required'), 'required', null, 'client');
         $mform->addHelpButton('alttext', 'submissionalttext', 'mod_photogallery');
 
         if ($isnew && count($groups) > 1) {
@@ -139,7 +140,10 @@ class submission extends \moodleform {
             $errors['caption'] = get_string('captiontoolong', 'mod_photogallery', metadata_manager::CAPTION_MAX_LENGTH);
         }
 
-        if (\core_text::strlen(trim((string) ($data['alttext'] ?? ''))) > submission_manager::ALTTEXT_MAX_LENGTH) {
+        $alttext = trim((string) ($data['alttext'] ?? ''));
+        if ($alttext === '') {
+            $errors['alttext'] = get_string('required');
+        } else if (\core_text::strlen($alttext) > submission_manager::ALTTEXT_MAX_LENGTH) {
             $errors['alttext'] = get_string('alttexttoolong', 'mod_photogallery', submission_manager::ALTTEXT_MAX_LENGTH);
         }
 

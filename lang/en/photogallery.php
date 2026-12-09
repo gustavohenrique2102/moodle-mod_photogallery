@@ -239,6 +239,8 @@ $string['movetoposition'] =
 $string['nextimage'] = 'Next photograph';
 $string['noautocompletioninline'] =
     'Completion based on viewing cannot be used because this activity displays its photographs directly on the course page.';
+$string['nogroupforsubmission'] =
+    'This gallery shows photos by group. You are not in a group yet, so you cannot add a photo. Ask your teacher to add you to a group.';
 $string['noimages'] = 'No photographs have been added to this gallery.';
 $string['noimagesyetsubmit'] =
     'No photos yet. Be the first to add yours.';
@@ -365,13 +367,15 @@ $string['studentphotoalt'] =
 $string['submissionalttext'] =
     'Description for screen readers';
 $string['submissionalttext_help'] =
-    'Describe what the photo shows for people who cannot see it. If left empty, the photo is described with your name.';
+    'Describe what the photo shows for people who cannot see it, for example "Three students planting a tree in the school garden". Screen readers read this text aloud.';
 $string['submissionapprovalnotice'] =
     'Your photo will be shown to the class after a teacher approves it.';
 $string['submissioncaption'] =
     'Text';
 $string['submissioncaption_help'] =
     'A few words shown with your photo, for example who is in it or what it shows. Up to 500 characters.';
+$string['submissionchanged'] =
+    'This photo changed after the page was opened. Look at it again before deciding.';
 $string['submissioncount'] =
     'You have added {$a->count} of {$a->max} photos.';
 $string['submissioncreated'] =
@@ -394,6 +398,8 @@ $string['submissionresendapprovalnotice'] =
     'When you send it again, a teacher reviews it before the class sees it.';
 $string['submissionresendnotice'] =
     'When you send it again, the photo goes back to the class.';
+$string['submissionschangednotapproved'] =
+    '{$a} photo(s) changed after the page was opened and were not approved. Look at them again.';
 $string['submissionsdisabled'] =
     'This gallery does not accept photos from students.';
 $string['submissionssettings'] =
@@ -423,6 +429,8 @@ $string['unpublishedmedia'] =
 $string['viewmorephotos'] = 'View more photos';
 $string['zipareatoolarge'] =
     'The imported photographs would exceed the gallery storage limit of {$a}.';
+$string['zipbusy'] =
+    'Your previous download of a gallery is still being prepared. Try again in a moment.';
 $string['zipcaptionsfile'] =
     'captions.csv';
 $string['zipcolumnalttext'] =
@@ -449,5 +457,7 @@ $string['zipnoimages'] =
     'The ZIP archive does not contain compatible photographs.';
 $string['zipnothing'] =
     'There are no photos to download yet.';
+$string['ziptoolarge'] =
+    'This gallery is too large to download in one file (limit {$a->files} photos or {$a->size}). Pick a group, or ask the site administrator.';
 $string['ziptoomanyentries'] =
     'The ZIP archive contains more than {$a} entries.';

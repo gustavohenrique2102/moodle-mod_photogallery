@@ -140,6 +140,56 @@ final class zip_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * Captions that a spreadsheet would run as formulas are written as text.
+     */
+    public function test_csv_cells_are_not_formulas(): void {
+        foreach (['=1+1', '+SUM(A1)', '-2', '@cmd', '  =HYPERLINK("x")', "\tx", "\rx", "\u{FEFF}=1"] as $value) {
+            $this->assertSame("'" . $value, zip_exporter::csv_cell($value), json_encode($value));
+        }
+        foreach (['Beach at noon', 'a=b', '', '3 - 2', 'e-mail'] as $value) {
+            $this->assertSame($value, zip_exporter::csv_cell($value));
+        }
+
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $GLOBALS['DB']->set_field('photogallery_image', 'caption', '=HYPERLINK("http://example.com")', []);
+        $entries = zip_exporter::get_entries($gallery, $cm, (int) get_admin()->id);
+        $this->assertStringContainsString("'=HYPERLINK", $entries['captions.csv'][0]);
+    }
+
+    /**
+     * Downloads past the file or size limit are refused before any archive is built.
+     */
+    public function test_limits(): void {
+        [$gallery, $cm] = $this->create_gallery(['a.png', 'b.png']);
+        $entries = zip_exporter::get_entries($gallery, $cm, (int) get_admin()->id);
+        $this->assertNull(zip_exporter::check_limits($entries));
+
+        $files = array_values(array_filter($entries, static fn($entry): bool => $entry instanceof \stored_file));
+        $file = $files[0];
+        $many = [];
+        for ($i = 0; $i <= zip_exporter::MAX_FILES; $i++) {
+            $many['f' . $i] = $file;
+        }
+        $this->assertSame('ziptoolarge', zip_exporter::check_limits($many));
+    }
+
+    /**
+     * Teacher photographs are course content and keep no uploader.
+     */
+    public function test_teacher_files_have_no_owner(): void {
+        global $DB;
+        [, $cm] = $this->create_gallery(['a.png', 'b.png']);
+        $owners = $DB->get_fieldset_select(
+            'files',
+            'userid',
+            "contextid = ? AND component = 'mod_photogallery' AND filearea = 'images' AND filename <> '.'",
+            [$cm->context->id]
+        );
+        $this->assertCount(2, $owners);
+        $this->assertSame([null, null], $owners);
+    }
+
+    /**
      * The download capability is given to teachers, not students.
      */
     public function test_capability(): void {

@@ -59,24 +59,49 @@ $PAGE->set_title(
 
 // Approving only touches photos of this gallery that wait for a decision.
 // A returned photo can also be approved as it is.
+// Every decision is a POST with the session key and the version the moderator saw:
+// a photo changed after the page was shown is left for another look.
+$ispost = $_SERVER['REQUEST_METHOD'] === 'POST';
+$revisions = $ispost ? optional_param_array('revision', [], PARAM_ALPHANUM) : [];
+
 $approveid = optional_param('approve', 0, PARAM_INT);
 $approveall = optional_param('approveall', 0, PARAM_BOOL);
-if (($approveid > 0 || $approveall) && confirm_sesskey()) {
+if ($ispost && ($approveid > 0 || $approveall)) {
+    require_sesskey();
     $ids = $approveid > 0 ? [$approveid] : optional_param_array('submissionids', [], PARAM_INT);
     $approved = 0;
+    $changed = 0;
     foreach ($ids as $submissionid) {
         $submission = $DB->get_record('photogallery_submission', [
             'id' => $submissionid,
             'photogalleryid' => $gallery->id,
         ]);
         if (
-            $submission
-            && (int) $submission->status !== submission_manager::STATUS_PUBLISHED
-            && submission_manager::can_moderate($submission, $context, (int) $USER->id)
+            !$submission
+            || (int) $submission->status === submission_manager::STATUS_PUBLISHED
+            || !submission_manager::can_moderate($submission, $context, (int) $USER->id)
         ) {
-            submission_manager::approve($submission, $cminfo);
-            $approved++;
+            continue;
         }
+        try {
+            if (submission_manager::approve($submission, $cminfo, (string) ($revisions[$submissionid] ?? ''))) {
+                $approved++;
+            }
+        } catch (moodle_exception $exception) {
+            if ($exception->errorcode !== 'submissionchanged') {
+                throw $exception;
+            }
+            $changed++;
+        }
+    }
+    if ($changed > 0) {
+        redirect(
+            $pageurl,
+            get_string('photosapproved', 'mod_photogallery', $approved) . ' '
+                . get_string('submissionschangednotapproved', 'mod_photogallery', $changed),
+            null,
+            notification::NOTIFY_WARNING
+        );
     }
     redirect(
         $pageurl,
@@ -88,7 +113,8 @@ if (($approveid > 0 || $approveall) && confirm_sesskey()) {
 
 // Returning needs a comment and works on pending or published photos.
 $returnid = optional_param('return', 0, PARAM_INT);
-if ($returnid > 0 && confirm_sesskey()) {
+if ($ispost && $returnid > 0) {
+    require_sesskey();
     $submission = $DB->get_record('photogallery_submission', [
         'id' => $returnid,
         'photogalleryid' => $gallery->id,
@@ -103,9 +129,9 @@ if ($returnid > 0 && confirm_sesskey()) {
 
     $feedback = (string) (optional_param_array('feedback', [], PARAM_TEXT)[$returnid] ?? '');
     try {
-        submission_manager::return_to_author($submission, $cminfo, $feedback);
+        submission_manager::return_to_author($submission, $cminfo, $feedback, (string) ($revisions[$returnid] ?? ''));
     } catch (moodle_exception $exception) {
-        if (!in_array($exception->errorcode, ['feedbackrequired', 'feedbacktoolong'], true)) {
+        if (!in_array($exception->errorcode, ['feedbackrequired', 'feedbacktoolong', 'submissionchanged'], true)) {
             throw $exception;
         }
         redirect($pageurl, $exception->getMessage(), null, notification::NOTIFY_ERROR);

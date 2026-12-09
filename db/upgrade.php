@@ -340,5 +340,19 @@ function xmldb_photogallery_upgrade(
         upgrade_mod_savepoint(true, 2026120900, 'photogallery');
     }
 
+    if ($oldversion < 2026121000) {
+        // Teacher photographs and covers are course content: they keep no uploader.
+        $DB->execute(
+            "UPDATE {files}
+                SET userid = NULL
+              WHERE component = :component
+                AND filearea IN ('images', 'cover')
+                AND userid IS NOT NULL",
+            ['component' => 'mod_photogallery']
+        );
+
+        upgrade_mod_savepoint(true, 2026121000, 'photogallery');
+    }
+
     return true;
 }

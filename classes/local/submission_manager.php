@@ -108,9 +108,30 @@ final class submission_manager {
      * @return bool
      */
     public static function can_submit(stdClass $gallery, context_module $context, int $userid): bool {
-        return !empty($gallery->allowsubmissions)
-            && has_capability('mod/photogallery:submit', $context, $userid)
-            && self::count_for_user((int) $gallery->id, $userid) < (int) $gallery->maxpersubmitter;
+        if (
+            empty($gallery->allowsubmissions)
+            || !has_capability('mod/photogallery:submit', $context, $userid)
+            || self::count_for_user((int) $gallery->id, $userid) >= (int) $gallery->maxpersubmitter
+        ) {
+            return false;
+        }
+
+        $cm = get_fast_modinfo((int) $context->get_course_context()->instanceid)->get_cm((int) $context->instanceid);
+        return !self::needs_group_to_submit($cm, $userid);
+    }
+
+    /**
+     * Whether a student cannot submit because separate groups need a group they lack.
+     *
+     * A photo without a group would otherwise be shown to every group.
+     *
+     * @param \cm_info $cm Course module.
+     * @param int $userid User ID.
+     * @return bool
+     */
+    public static function needs_group_to_submit(\cm_info $cm, int $userid): bool {
+        return groups_get_activity_groupmode($cm) == SEPARATEGROUPS
+            && empty(self::get_submitter_groups($cm, $userid));
     }
 
     /**
@@ -240,15 +261,21 @@ final class submission_manager {
 
         $context = context_module::instance($cm->id);
         self::require_valid_group($cm, $userid, $groupid);
+        if (!self::can_submit($gallery, $context, $userid)) {
+            throw new moodle_exception('submissionlimitreached', 'mod_photogallery');
+        }
 
-        $lock = media_lock::acquire((int) $cm->id);
-        $snapshotid = 0;
+        // The image work happens on the user's own copy, before the activity is locked.
+        $snapshotid = self::prepare_draft($draftitemid, $cm, true);
+        $lock = null;
         try {
+            $previews = self::render_thumbnails(self::get_draft_file($snapshotid));
+
+            $lock = media_lock::acquire((int) $cm->id);
+            // Checked again: another upload may have used the last place meanwhile.
             if (!self::can_submit($gallery, $context, $userid)) {
                 throw new moodle_exception('submissionlimitreached', 'mod_photogallery');
             }
-
-            $snapshotid = self::prepare_draft($draftitemid, $cm, true);
 
             $now = time();
             $submission = (object) [
@@ -263,12 +290,18 @@ final class submission_manager {
                 'timecreated' => $now,
                 'timemodified' => $now,
             ];
-            $submission->id = $DB->insert_record('photogallery_submission', $submission);
-
-            self::store_photo($snapshotid, $context, (int) $submission->id);
+            // The record and its photo are saved together or not at all.
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                $submission->id = $DB->insert_record('photogallery_submission', $submission);
+                self::store_photo($snapshotid, $context, (int) $submission->id, $previews);
+                $transaction->allow_commit();
+            } catch (\Throwable $exception) {
+                $transaction->rollback($exception);
+            }
         } finally {
             photogallery_cleanup_draft_snapshots([$snapshotid]);
-            $lock->release();
+            $lock?->release();
         }
 
         self::trigger('submission_created', $submission, $context);
@@ -305,9 +338,20 @@ final class submission_manager {
         global $DB;
 
         $context = context_module::instance($cm->id);
-        $lock = media_lock::acquire((int) $cm->id);
         $snapshotid = 0;
+        $newfile = null;
+        $previews = [];
+        if ($draftitemid !== null && $draftitemid > 0) {
+            // The image work happens on the user's own copy, before the activity is locked.
+            $snapshotid = self::prepare_draft($draftitemid, $cm, false);
+        }
+        $lock = null;
         try {
+            if ($snapshotid) {
+                $newfile = self::get_draft_file($snapshotid);
+                $previews = $newfile instanceof stored_file ? self::render_thumbnails($newfile) : [];
+            }
+            $lock = media_lock::acquire((int) $cm->id);
             $current = $DB->get_record(
                 'photogallery_submission',
                 ['id' => $submission->id, 'photogalleryid' => $gallery->id],
@@ -316,9 +360,7 @@ final class submission_manager {
             );
 
             $replacephoto = false;
-            if ($draftitemid !== null && $draftitemid > 0) {
-                $snapshotid = self::prepare_draft($draftitemid, $cm, false);
-                $newfile = self::get_draft_file($snapshotid);
+            if ($newfile instanceof stored_file) {
                 $oldfile = self::get_file($current, $context);
                 $replacephoto = $newfile instanceof stored_file
                     && (!$oldfile instanceof stored_file
@@ -349,14 +391,20 @@ final class submission_manager {
                 $current->status = self::STATUS_PENDING;
                 $current->approvedonce = 1;
             }
-            $DB->update_record('photogallery_submission', $current);
-
-            if ($replacephoto) {
-                self::store_photo($snapshotid, $context, (int) $current->id);
+            // The text, the status and the photo change together or not at all.
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                $DB->update_record('photogallery_submission', $current);
+                if ($replacephoto) {
+                    self::store_photo($snapshotid, $context, (int) $current->id, $previews);
+                }
+                $transaction->allow_commit();
+            } catch (\Throwable $exception) {
+                $transaction->rollback($exception);
             }
         } finally {
             photogallery_cleanup_draft_snapshots([$snapshotid]);
-            $lock->release();
+            $lock?->release();
         }
 
         self::trigger('submission_updated', $current, $context);
@@ -369,30 +417,104 @@ final class submission_manager {
     }
 
     /**
-     * Publishes a pending photo.
+     * Returns a value that changes whenever the photo, its text, group or status change.
+     *
+     * Moderation pages send it back with each decision, so a teacher only
+     * approves, returns or deletes the version they actually saw.
+     *
+     * @param stdClass $submission Submission record.
+     * @param \context $context Activity context.
+     * @return string
+     */
+    public static function get_revision(stdClass $submission, \context $context): string {
+        $file = self::get_file($submission, $context);
+
+        return sha1(json_encode([
+            (int) $submission->id,
+            (int) $submission->status,
+            (string) $submission->caption,
+            (string) $submission->alttext,
+            (int) $submission->groupid,
+            (int) $submission->timemodified,
+            $file instanceof stored_file ? $file->get_contenthash() : '',
+        ]));
+    }
+
+    /**
+     * Locks the activity media and reloads a submission for a decision.
+     *
+     * Uses the same lock as {@see self::update()}, so a student edit cannot
+     * slip in between the check and the change.
+     *
+     * @param stdClass $submission Submission as the caller saw it.
+     * @param \cm_info $cm Course module.
+     * @param string|null $expectedrevision Revision shown to the moderator, or null to skip the check.
+     * @return array [lock, current record]
+     * @throws moodle_exception submissionchanged when the photo changed or no longer exists.
+     */
+    private static function lock_for_decision(stdClass $submission, \cm_info $cm, ?string $expectedrevision): array {
+        global $DB;
+
+        if ((int) $submission->photogalleryid !== (int) $cm->instance) {
+            throw new moodle_exception('invalidsubmission', 'mod_photogallery');
+        }
+
+        $lock = media_lock::acquire((int) $cm->id);
+        try {
+            $current = $DB->get_record('photogallery_submission', [
+                'id' => $submission->id,
+                'photogalleryid' => $cm->instance,
+            ]);
+            if (
+                !$current
+                || (
+                    $expectedrevision !== null
+                    && !hash_equals(self::get_revision($current, context_module::instance($cm->id)), $expectedrevision)
+                )
+            ) {
+                throw new moodle_exception('submissionchanged', 'mod_photogallery');
+            }
+        } catch (\Throwable $exception) {
+            $lock->release();
+            throw $exception;
+        }
+
+        return [$lock, $current];
+    }
+
+    /**
+     * Publishes a pending or returned photo.
      *
      * @param stdClass $submission Submission record.
      * @param \cm_info $cm Course module.
-     * @return void
+     * @param string|null $expectedrevision Revision the moderator saw; null skips the check.
+     * @return bool Whether the photo was published by this call.
      */
-    public static function approve(stdClass $submission, \cm_info $cm): void {
+    public static function approve(stdClass $submission, \cm_info $cm, ?string $expectedrevision = null): bool {
         global $DB;
 
-        if ((int) $submission->status === self::STATUS_PUBLISHED) {
-            return;
-        }
+        [$lock, $submission] = self::lock_for_decision($submission, $cm, $expectedrevision);
+        try {
+            if ((int) $submission->status === self::STATUS_PUBLISHED) {
+                return false;
+            }
 
-        $submission->status = self::STATUS_PUBLISHED;
-        $submission->feedback = null;
-        $DB->update_record('photogallery_submission', (object) [
-            'id' => $submission->id,
-            'status' => self::STATUS_PUBLISHED,
-            'feedback' => null,
-        ]);
+            $submission->status = self::STATUS_PUBLISHED;
+            $submission->feedback = null;
+            $DB->update_record('photogallery_submission', (object) [
+                'id' => $submission->id,
+                'status' => self::STATUS_PUBLISHED,
+                'feedback' => null,
+            ]);
+        } finally {
+            $lock->release();
+        }
 
         self::trigger('submission_approved', $submission, context_module::instance($cm->id));
         notifier::submission_approved($submission, $cm);
         self::update_completion($cm, (int) $submission->userid);
+
+        return true;
     }
 
     /**
@@ -403,9 +525,15 @@ final class submission_manager {
      * @param stdClass $submission Submission record.
      * @param \cm_info $cm Course module.
      * @param string $feedback Comment for the author.
+     * @param string|null $expectedrevision Revision the moderator saw; null skips the check.
      * @return void
      */
-    public static function return_to_author(stdClass $submission, \cm_info $cm, string $feedback): void {
+    public static function return_to_author(
+        stdClass $submission,
+        \cm_info $cm,
+        string $feedback,
+        ?string $expectedrevision = null
+    ): void {
         global $DB;
 
         $feedback = trim(clean_param($feedback, PARAM_TEXT));
@@ -415,17 +543,18 @@ final class submission_manager {
         if (\core_text::strlen($feedback) > self::FEEDBACK_MAX_LENGTH) {
             throw new moodle_exception('feedbacktoolong', 'mod_photogallery', '', self::FEEDBACK_MAX_LENGTH);
         }
-        if ((int) $submission->photogalleryid !== (int) $cm->instance) {
-            throw new moodle_exception('invalidsubmission', 'mod_photogallery');
+        [$lock, $submission] = self::lock_for_decision($submission, $cm, $expectedrevision);
+        try {
+            $submission->status = self::STATUS_RETURNED;
+            $submission->feedback = $feedback;
+            $DB->update_record('photogallery_submission', (object) [
+                'id' => $submission->id,
+                'status' => self::STATUS_RETURNED,
+                'feedback' => $feedback,
+            ]);
+        } finally {
+            $lock->release();
         }
-
-        $submission->status = self::STATUS_RETURNED;
-        $submission->feedback = $feedback;
-        $DB->update_record('photogallery_submission', (object) [
-            'id' => $submission->id,
-            'status' => self::STATUS_RETURNED,
-            'feedback' => $feedback,
-        ]);
 
         self::trigger('submission_returned', $submission, context_module::instance($cm->id));
         notifier::submission_returned($submission, $cm);
@@ -437,14 +566,22 @@ final class submission_manager {
      *
      * @param stdClass $submission Submission record.
      * @param \cm_info $cm Course module.
+     * @param string|null $expectedrevision Revision shown on the confirmation; null skips the check.
      * @return void
      */
-    public static function delete(stdClass $submission, \cm_info $cm): void {
+    public static function delete(stdClass $submission, \cm_info $cm, ?string $expectedrevision = null): void {
         global $DB;
 
         $context = context_module::instance($cm->id);
-        self::delete_files($context, (int) $submission->id);
-        $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
+        [$lock, $submission] = self::lock_for_decision($submission, $cm, $expectedrevision);
+        try {
+            $transaction = $DB->start_delegated_transaction();
+            $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
+            self::delete_files($context, (int) $submission->id);
+            $transaction->allow_commit();
+        } finally {
+            $lock->release();
+        }
 
         self::trigger('submission_deleted', $submission, $context);
         self::update_completion($cm, (int) $submission->userid);
@@ -482,21 +619,52 @@ final class submission_manager {
     /**
      * Returns the student photos a user may see, newest first.
      *
-     * Moderators also see photos that are not published. Everyone follows
-     * the groups: in separate groups, users who cannot access all groups see
-     * only photos of their own groups, photos without a group and their own.
+     * Students see published photos and their own; moderators see every
+     * status. In separate groups mode only the user's groups are included.
      *
      * @param stdClass $gallery Gallery record.
      * @param \cm_info $cm Course module.
      * @param int $userid Viewer ID.
      * @param int $groupfilter Only this group when positive.
+     * @param int|null $status Only this status when given.
      * @return stdClass[] Submission records indexed by ID.
      */
     public static function get_visible(
         stdClass $gallery,
         \cm_info $cm,
         int $userid,
-        int $groupfilter = 0
+        int $groupfilter = 0,
+        ?int $status = null
+    ): array {
+        global $DB;
+
+        [$where, $params] = self::visible_sql($gallery, $cm, $userid, $groupfilter, $status);
+
+        return $DB->get_records_sql(
+            "SELECT s.*
+               FROM {photogallery_submission} s
+              WHERE {$where}
+           ORDER BY s.timecreated DESC, s.id DESC",
+            $params
+        );
+    }
+
+    /**
+     * Builds the conditions of {@see self::get_visible()}.
+     *
+     * @param stdClass $gallery Gallery record.
+     * @param \cm_info $cm Course module.
+     * @param int $userid Viewer ID.
+     * @param int $groupfilter Only this group when positive.
+     * @param int|null $status Only this status when given.
+     * @return array [SQL condition on alias s, parameters]
+     */
+    private static function visible_sql(
+        stdClass $gallery,
+        \cm_info $cm,
+        int $userid,
+        int $groupfilter,
+        ?int $status
     ): array {
         global $DB;
 
@@ -513,7 +681,7 @@ final class submission_manager {
         $allowedgroups = self::get_restricted_groups($cm, $userid);
         if ($allowedgroups !== null) {
             [$insql, $inparams] = $DB->get_in_or_equal(
-                array_merge([0], $allowedgroups),
+                $allowedgroups ?: [-1],
                 SQL_PARAMS_NAMED,
                 'grp'
             );
@@ -527,13 +695,12 @@ final class submission_manager {
             $params['groupfilter'] = $groupfilter;
         }
 
-        return $DB->get_records_sql(
-            'SELECT s.*
-               FROM {photogallery_submission} s
-              WHERE ' . implode(' AND ', $where) . '
-           ORDER BY s.timecreated DESC, s.id DESC',
-            $params
-        );
+        if ($status !== null) {
+            $where[] = 's.status = :onlystatus';
+            $params['onlystatus'] = $status;
+        }
+
+        return [implode(' AND ', $where), $params];
     }
 
     /**
@@ -544,12 +711,72 @@ final class submission_manager {
      * @return int
      */
     public static function count_pending_for_moderator(\cm_info $cm, int $userid): int {
-        $pending = array_filter(
-            self::get_visible((object) ['id' => (int) $cm->instance], $cm, $userid),
-            static fn(stdClass $s): bool => (int) $s->status === self::STATUS_PENDING
+        global $DB;
+
+        [$where, $params] = self::visible_sql(
+            (object) ['id' => (int) $cm->instance],
+            $cm,
+            $userid,
+            0,
+            self::STATUS_PENDING
         );
 
-        return count($pending);
+        return (int) $DB->count_records_sql("SELECT COUNT(1) FROM {photogallery_submission} s WHERE {$where}", $params);
+    }
+
+    /**
+     * Loads the stored photos of several submissions with one query.
+     *
+     * @param \context $context Activity context.
+     * @param int[] $submissionids Submission IDs.
+     * @return stored_file[] Indexed by submission ID.
+     */
+    public static function get_files(\context $context, array $submissionids): array {
+        return self::load_area_files($context, self::FILEAREA, $submissionids, null);
+    }
+
+    /**
+     * Loads one kind of preview of several submissions with one query.
+     *
+     * @param \context $context Activity context.
+     * @param int[] $submissionids Submission IDs.
+     * @param string $mode grid or mosaic.
+     * @return stored_file[] Indexed by submission ID.
+     */
+    public static function get_thumbnails(\context $context, array $submissionids, string $mode): array {
+        return self::load_area_files($context, self::THUMBS_FILEAREA, $submissionids, '/' . $mode . '/');
+    }
+
+    /**
+     * Loads the first file of each item of a file area.
+     *
+     * @param \context $context Activity context.
+     * @param string $filearea File area.
+     * @param int[] $itemids Item IDs wanted.
+     * @param string|null $filepath Only files in this folder.
+     * @return stored_file[] Indexed by item ID.
+     */
+    private static function load_area_files(\context $context, string $filearea, array $itemids, ?string $filepath): array {
+        $wanted = array_flip(array_map('intval', $itemids));
+        if (!$wanted) {
+            return [];
+        }
+
+        // The whole area in one query; it only holds this gallery's student photos.
+        $files = [];
+        $all = get_file_storage()->get_area_files($context->id, 'mod_photogallery', $filearea, false, 'id ASC', false);
+        foreach ($all as $file) {
+            $itemid = (int) $file->get_itemid();
+            if (
+                isset($wanted[$itemid])
+                && !isset($files[$itemid])
+                && ($filepath === null || $file->get_filepath() === $filepath)
+            ) {
+                $files[$itemid] = $file;
+            }
+        }
+
+        return $files;
     }
 
     /**
@@ -578,9 +805,10 @@ final class submission_manager {
 
         $allowedgroups = self::get_restricted_groups($cm, $userid);
 
+        $groupid = (int) $submission->groupid;
+
         return $allowedgroups === null
-            || (int) $submission->groupid === 0
-            || in_array((int) $submission->groupid, $allowedgroups, true);
+            || ($groupid > 0 && in_array($groupid, $allowedgroups, true));
     }
 
     /**
@@ -634,29 +862,51 @@ final class submission_manager {
      * @return void
      */
     public static function generate_thumbnails(stored_file $file): void {
-        $fs = get_file_storage();
-        $fs->delete_area_files(
-            $file->get_contextid(),
-            'mod_photogallery',
-            self::THUMBS_FILEAREA,
-            $file->get_itemid()
-        );
+        self::save_thumbnails((int) $file->get_contextid(), (int) $file->get_itemid(), self::render_thumbnails($file));
+    }
 
+    /**
+     * Resizes a photo into its previews, without saving them.
+     *
+     * @param stored_file|null $file Photo.
+     * @return array Mode => [image data, mimetype].
+     */
+    private static function render_thumbnails(?stored_file $file): array {
+        $previews = [];
+        if (!$file instanceof stored_file) {
+            return $previews;
+        }
         foreach (self::SIZES as $mode => [$width, $height]) {
             $data = $file->resize_image($width, $height);
             $info = $data ? @getimagesizefromstring($data) : false;
-            if ($info === false) {
-                continue;
+            if ($info !== false) {
+                $previews[$mode] = [$data, $info['mime']];
             }
+        }
 
+        return $previews;
+    }
+
+    /**
+     * Replaces the stored previews of a submission.
+     *
+     * @param int $contextid Activity context ID.
+     * @param int $submissionid Submission ID.
+     * @param array $previews From render_thumbnails().
+     * @return void
+     */
+    private static function save_thumbnails(int $contextid, int $submissionid, array $previews): void {
+        $fs = get_file_storage();
+        $fs->delete_area_files($contextid, 'mod_photogallery', self::THUMBS_FILEAREA, $submissionid);
+        foreach ($previews as $mode => [$data, $mimetype]) {
             $fs->create_file_from_string([
-                'contextid' => $file->get_contextid(),
+                'contextid' => $contextid,
                 'component' => 'mod_photogallery',
                 'filearea' => self::THUMBS_FILEAREA,
-                'itemid' => $file->get_itemid(),
+                'itemid' => $submissionid,
                 'filepath' => '/' . $mode . '/',
                 'filename' => 'preview',
-                'mimetype' => $info['mime'],
+                'mimetype' => $mimetype,
             ], $data);
         }
     }
@@ -689,7 +939,9 @@ final class submission_manager {
      */
     private static function require_valid_group(\cm_info $cm, int $userid, int $groupid): void {
         $groups = self::get_submitter_groups($cm, $userid);
-        $valid = $groupid === 0 ? empty($groups) : isset($groups[$groupid]);
+        $valid = $groupid === 0
+            ? empty($groups) && groups_get_activity_groupmode($cm) != SEPARATEGROUPS
+            : isset($groups[$groupid]);
 
         if (!$valid) {
             throw new moodle_exception('invalidsubmissiongroup', 'mod_photogallery');
@@ -740,9 +992,10 @@ final class submission_manager {
      * @param int $snapshotid Snapshot draft item ID.
      * @param context_module $context Activity context.
      * @param int $submissionid Submission ID.
+     * @param array $previews Previews made from the draft by render_thumbnails().
      * @return void
      */
-    private static function store_photo(int $snapshotid, context_module $context, int $submissionid): void {
+    private static function store_photo(int $snapshotid, context_module $context, int $submissionid, array $previews): void {
         file_save_draft_area_files(
             $snapshotid,
             $context->id,
@@ -768,7 +1021,7 @@ final class submission_manager {
             image_validator::mark_sanitised($file);
         }
 
-        self::generate_thumbnails($file);
+        self::save_thumbnails((int) $context->id, $submissionid, $previews);
     }
 
     /**

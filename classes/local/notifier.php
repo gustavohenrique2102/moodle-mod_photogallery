@@ -120,13 +120,14 @@ final class notifier {
         );
 
         $groupid = (int) $submission->groupid;
-        if ($groupid === 0 || groups_get_activity_groupmode($cm) != SEPARATEGROUPS) {
+        if (groups_get_activity_groupmode($cm) != SEPARATEGROUPS) {
             return $moderators;
         }
 
+        // A photo without a group is only for moderators who can access all groups.
         return array_filter(
             $moderators,
-            static fn(stdClass $user): bool => groups_is_member($groupid, $user->id)
+            static fn(stdClass $user): bool => ($groupid > 0 && groups_is_member($groupid, $user->id))
                 || has_capability('moodle/site:accessallgroups', $context, $user)
         );
     }

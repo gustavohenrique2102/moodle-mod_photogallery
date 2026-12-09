@@ -80,6 +80,8 @@ final class moderation implements renderable, templatable {
         );
         foreach ($items as $item) {
             $item->deleteurl = (new moodle_url($item->deleteurl, ['returnto' => 'moderate']))->out(false);
+            // Each decision carries the version shown here.
+            $item->revision = submission_manager::get_revision($this->submissions[$item->id], $this->context);
         }
 
         $ispending = $this->status === 'pending';

@@ -41,6 +41,50 @@ require_once($CFG->dirroot . '/mod/photogallery/lib.php');
  * CSV file with the author and caption of every photograph.
  */
 final class zip_exporter {
+    /** @var int Most files in one download. */
+    public const MAX_FILES = 1000;
+
+    /** @var int Most bytes of photographs in one download (2 GB). */
+    public const MAX_BYTES = 2147483648;
+
+    /**
+     * Checks an archive against the download limits before it is built.
+     *
+     * @param array $entries Entries from get_entries().
+     * @return string|null Name of the string that explains the refusal, or null when it fits.
+     */
+    public static function check_limits(array $entries): ?string {
+        $files = 0;
+        $bytes = 0;
+        foreach ($entries as $entry) {
+            if ($entry instanceof stored_file) {
+                $files++;
+                $bytes += (int) $entry->get_filesize();
+            }
+        }
+        if ($files > self::MAX_FILES || $bytes > self::MAX_BYTES) {
+            return 'ziptoolarge';
+        }
+
+        return null;
+    }
+
+    /**
+     * Makes a CSV cell safe to open in a spreadsheet.
+     *
+     * A cell that starts with =, +, - or @ (after spaces, or with a tab or line
+     * break first) would run as a formula, so it gets an apostrophe in front.
+     *
+     * @param string $value Cell value.
+     * @return string
+     */
+    public static function csv_cell(string $value): string {
+        if (preg_match('/^(?:[\t\r\n]|[\s\x{FEFF}]*[=+\-@])/u', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
+    }
     /**
      * Returns the archive entries, path => stored file or [contents].
      *
@@ -68,14 +112,18 @@ final class zip_exporter {
             $rows[] = [$path, '', (string) ($record->caption ?? ''), (string) ($record->alttext ?? '')];
         }
 
-        $submissions = array_filter(
-            submission_manager::get_visible($gallery, $cm, $userid, $groupfilter),
-            static fn(stdClass $s): bool => (int) $s->status === submission_manager::STATUS_PUBLISHED
+        $submissions = submission_manager::get_visible(
+            $gallery,
+            $cm,
+            $userid,
+            $groupfilter,
+            submission_manager::STATUS_PUBLISHED
         );
+        $files = submission_manager::get_files($context, array_keys($submissions));
         $authors = self::get_authors($submissions);
         $viewfullnames = has_capability('moodle/site:viewfullnames', $context, $userid);
         foreach (array_reverse($submissions, true) as $submission) {
-            $file = submission_manager::get_file($submission, $context);
+            $file = $files[(int) $submission->id] ?? null;
             if (!$file instanceof stored_file || !image_validator::is_sanitised($file)) {
                 continue;
             }
@@ -164,7 +212,7 @@ final class zip_exporter {
             get_string('zipcolumnalttext', 'mod_photogallery'),
         ], ',', '"', '');
         foreach ($rows as $row) {
-            fputcsv($handle, $row, ',', '"', '');
+            fputcsv($handle, array_map([self::class, 'csv_cell'], $row), ',', '"', '');
         }
         rewind($handle);
         $csv = stream_get_contents($handle);

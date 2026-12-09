@@ -153,7 +153,9 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
      * Restores files and reconnects metadata to their new hashes.
      */
     protected function after_execute() {
-        global $DB;
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/mod/photogallery/lib.php');
 
         /*
          * Restore the permanent file areas.
@@ -184,6 +186,8 @@ class restore_photogallery_activity_structure_step extends restore_activity_stru
             \core\context\module::instance(
                 $this->task->get_moduleid()
             );
+
+        photogallery_clear_teacher_file_owners($modulecontext);
 
         $filestorage = get_file_storage();
 

@@ -76,8 +76,17 @@ if ($action === 'delete') {
         throw new \core\exception\required_capability_exception($context, 'mod/photogallery:submit', 'nopermissions', '');
     }
 
-    if (optional_param('confirm', 0, PARAM_BOOL) && confirm_sesskey()) {
-        submission_manager::delete($submission, $cminfo);
+    // Changes only through a POST carrying the session key and the version that was shown.
+    if (optional_param('confirm', 0, PARAM_BOOL) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        require_sesskey();
+        try {
+            submission_manager::delete($submission, $cminfo, required_param('revision', PARAM_ALPHANUM));
+        } catch (\moodle_exception $exception) {
+            if ($exception->errorcode !== 'submissionchanged') {
+                throw $exception;
+            }
+            redirect($returnurl, $exception->getMessage(), null, notification::NOTIFY_WARNING);
+        }
         redirect($returnurl, get_string('submissiondeleted', 'mod_photogallery'), null, notification::NOTIFY_SUCCESS);
     }
 
@@ -85,9 +94,15 @@ if ($action === 'delete') {
     echo $OUTPUT->header();
     echo $OUTPUT->heading(get_string('deletephoto', 'mod_photogallery'));
 
-    $file = submission_manager::get_file($submission, $context);
-    $thumbnail = submission_manager::get_thumbnail($submission, $context, 'grid') ?? $file;
-    if ($thumbnail) {
+    // Only the preview is loaded here; without one a light placeholder is shown.
+    $thumbnail = submission_manager::get_thumbnail($submission, $context, 'grid');
+    if (!$thumbnail) {
+        echo html_writer::span(
+            get_string('thumbnailpending', 'mod_photogallery'),
+            'mod-photogallery-placeholder mod-photogallery-confirm-thumbnail mb-3',
+            ['aria-hidden' => 'true']
+        );
+    } else {
         echo html_writer::img(
             moodle_url::make_pluginfile_url(
                 $thumbnail->get_contextid(),
@@ -106,6 +121,7 @@ if ($action === 'delete') {
         'action' => 'delete',
         'confirm' => 1,
         'returnto' => $returnto,
+        'revision' => submission_manager::get_revision($submission, $context),
         'sesskey' => sesskey(),
     ]);
     echo $OUTPUT->confirm(
@@ -122,6 +138,9 @@ if ($isnew) {
     require_capability('mod/photogallery:submit', $context);
     if (empty($gallery->allowsubmissions)) {
         redirect($viewurl, get_string('submissionsdisabled', 'mod_photogallery'), null, notification::NOTIFY_ERROR);
+    }
+    if (submission_manager::needs_group_to_submit($cminfo, (int) $USER->id)) {
+        redirect($viewurl, get_string('nogroupforsubmission', 'mod_photogallery'), null, notification::NOTIFY_ERROR);
     }
     if (!submission_manager::can_submit($gallery, $context, (int) $USER->id)) {
         redirect($viewurl, get_string('submissionlimitreached', 'mod_photogallery'), null, notification::NOTIFY_ERROR);

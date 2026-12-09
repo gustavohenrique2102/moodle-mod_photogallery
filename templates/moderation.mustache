@@ -90,6 +90,7 @@
         <ul class="mod-photogallery-queue">
             {{#items}}
             <li class="mod-photogallery-queue-item">
+                <input type="hidden" name="revision[{{id}}]" value="{{revision}}">
                 <a href="{{url}}" class="mod-photogallery-queue-photo"
                    data-action="open-image"
                    data-image-url="{{url}}"

@@ -191,6 +191,13 @@ if (
         ]),
         ['class' => 'mod-photogallery-meta']
     );
+    if (\mod_photogallery\local\submission_manager::needs_group_to_submit($cminfo, (int) $USER->id)) {
+        echo $OUTPUT->notification(
+            get_string('nogroupforsubmission', 'mod_photogallery'),
+            \core\output\notification::NOTIFY_INFO,
+            false
+        );
+    }
 }
 
 echo $groupmenu;

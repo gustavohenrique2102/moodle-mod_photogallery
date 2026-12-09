@@ -41,15 +41,6 @@ import {getString} from 'core/str';
 const ITEMS = ':scope > [data-id]:not(.sortable-list-is-dragged)';
 
 /**
- * Returns the IDs of the photographs in their current order.
- *
- * @param {HTMLElement} list Sortable list.
- * @returns {Number[]}
- */
-const getOrder = (list) => Array.from(list.querySelectorAll(ITEMS))
-    .map((item) => parseInt(item.dataset.id, 10));
-
-/**
  * Updates the position badges after a move.
  *
  * @param {HTMLElement} list Sortable list.
@@ -62,21 +53,11 @@ const renumber = (list) => {
 };
 
 /**
- * Saves the order of the list.
- *
- * @param {Number} cmid Course module ID.
- * @param {HTMLElement} list Sortable list.
- * @returns {Promise}
- */
-const saveOrder = (cmid, list) => Ajax.call([{
-    methodname: 'mod_photogallery_set_image_order',
-    args: {cmid: cmid, imageids: getOrder(list)},
-}])[0]
-    .then(() => addToast(getString('ordersaved', 'mod_photogallery')))
-    .catch(Notification.exception);
-
-/**
  * Starts reordering on one Order page.
+ *
+ * Saves run one at a time: a drop made while a save is running is sent when
+ * that save ends, with the order the list has then. If a save fails, the list
+ * goes back to the last order the server accepted.
  *
  * @param {String} selector Root element selector.
  */
@@ -90,6 +71,50 @@ export const init = (selector) => {
 
     const cmid = parseInt(root.dataset.cmid, 10);
     const sortable = new SortableList(list, {isHorizontal: true});
+    let saved = Array.from(list.querySelectorAll(ITEMS));
+    let saving = false;
+    let pending = false;
+
+    const restore = () => {
+        saved.forEach((item) => list.appendChild(item));
+        renumber(list);
+    };
+
+    const save = () => {
+        if (saving) {
+            pending = true;
+            return;
+        }
+        saving = true;
+        list.setAttribute('aria-busy', 'true');
+        const items = Array.from(list.querySelectorAll(ITEMS));
+        Ajax.call([{
+            methodname: 'mod_photogallery_set_image_order',
+            args: {cmid: cmid, imageids: items.map((item) => parseInt(item.dataset.id, 10))},
+        }])[0]
+            .then(() => {
+                saved = items;
+                if (!pending) {
+                    addToast(getString('ordersaved', 'mod_photogallery'));
+                }
+                return null;
+            })
+            .catch((error) => {
+                pending = false;
+                restore();
+                Notification.exception(error);
+            })
+            .then(() => {
+                saving = false;
+                list.removeAttribute('aria-busy');
+                if (pending) {
+                    pending = false;
+                    save();
+                }
+                return null;
+            })
+            .catch(Notification.exception);
+    };
 
     // Name photographs by their caption or file name in the Move dialog.
     sortable.getElementName = (element) => $.Deferred().resolve(
@@ -101,6 +126,6 @@ export const init = (selector) => {
             return;
         }
         renumber(list);
-        saveOrder(cmid, list);
+        save();
     });
 };

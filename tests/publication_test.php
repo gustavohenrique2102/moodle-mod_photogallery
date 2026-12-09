@@ -75,6 +75,8 @@ final class publication_test extends \advanced_testcase {
      * A file the sanitiser rejects is never published.
      */
     public function test_rejected_photo_stays_hidden(): void {
+        // The task rolls back its own transaction for the rejected file, which needs a real one.
+        $this->preventResetByRollback();
         [$gallery, , $context] = $this->create_gallery();
         $this->add_raw_file($context, 'cover', 'broken.png', 'this is not an image');
 

@@ -128,13 +128,18 @@ final class item_builder {
         $viewfullnames = has_capability('moodle/site:viewfullnames', $context, $viewerid);
         $cmid = $context->instanceid;
 
+        // Photos and previews of the whole list, two queries in all.
+        $ids = array_map(static fn(stdClass $s): int => (int) $s->id, $submissions);
+        $files = submission_manager::get_files($context, $ids);
+        $previews = submission_manager::get_thumbnails($context, $ids, $mode);
+
         $items = [];
         foreach ($submissions as $submission) {
-            $file = submission_manager::get_file($submission, $context);
+            $file = $files[(int) $submission->id] ?? null;
             if (!$file instanceof stored_file || !image_validator::is_sanitised($file)) {
                 continue;
             }
-            $preview = submission_manager::get_thumbnail($submission, $context, $mode);
+            $preview = $previews[(int) $submission->id] ?? null;
             $user = $users[$submission->userid] ?? null;
             $authorname = $user ? fullname($user, $viewfullnames) : get_string('unknownuser');
             $caption = text_formatter::plain((string) $submission->caption, $context);
@@ -154,7 +159,9 @@ final class item_builder {
                 'url' => self::file_url($file, 'oid'),
                 'thumbnailurl' => $preview ? self::file_url($preview, 'rev') : '',
                 'filename' => $file->get_filename(),
-                'alt' => $alttext !== '' ? $alttext : get_string('studentphotoalt', 'mod_photogallery', $authorname),
+                // Older photos may lack a description: the caption says more about them than the author's name.
+                'alt' => $alttext !== '' ? $alttext
+                    : ($caption !== '' ? $caption : get_string('studentphotoalt', 'mod_photogallery', $authorname)),
                 'caption' => $caption,
                 'hascaption' => $caption !== '',
                 'isstudent' => true,

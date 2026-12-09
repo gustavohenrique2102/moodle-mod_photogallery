@@ -62,6 +62,14 @@ final class submission_form_test extends \advanced_testcase {
             'alttext',
             $form->validation(['caption' => 'Hi', 'alttext' => str_repeat('a', 256), 'photo' => $photo], [])
         );
+        $this->assertArrayHasKey(
+            'alttext',
+            $form->validation(['caption' => 'Hi', 'alttext' => '  ', 'photo' => $photo], [])
+        );
+        $this->assertArrayNotHasKey(
+            'alttext',
+            $form->validation(['caption' => 'Hi', 'alttext' => 'Two students at the lab', 'photo' => $photo], [])
+        );
     }
 
     /**

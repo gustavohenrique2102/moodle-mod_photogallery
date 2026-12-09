@@ -135,6 +135,89 @@ final class workflow_test extends \advanced_testcase {
     }
 
     /**
+     * A decision made on a version the moderator did not see is refused.
+     */
+    public function test_decisions_on_changed_photo_are_refused(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 1]);
+        $context = \context_module::instance($cm->id);
+        $author = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $author->id]);
+        $seen = submission_manager::get_revision($submission, $context);
+
+        // The author edits the caption after the moderator opened the queue.
+        $DB->set_field('photogallery_submission', 'caption', 'Something else', ['id' => $submission->id]);
+
+        foreach (['approve', 'return', 'delete'] as $action) {
+            try {
+                match ($action) {
+                    'approve' => submission_manager::approve($submission, $cm, $seen),
+                    'return' => submission_manager::return_to_author($submission, $cm, 'Crop it.', $seen),
+                    'delete' => submission_manager::delete($submission, $cm, $seen),
+                };
+                $this->fail("{$action} accepted a stale revision");
+            } catch (\moodle_exception $exception) {
+                $this->assertSame('submissionchanged', $exception->errorcode, $action);
+            }
+        }
+        $stored = $this->reload($submission);
+        $this->assertSame(submission_manager::STATUS_PENDING, (int) $stored->status);
+
+        // With the current version the decision goes through, once.
+        $current = submission_manager::get_revision($stored, $context);
+        $this->assertTrue(submission_manager::approve($stored, $cm, $current));
+        $this->assertSame(submission_manager::STATUS_PUBLISHED, (int) $this->reload($submission)->status);
+        $this->expectException(\moodle_exception::class);
+        submission_manager::approve($stored, $cm, $current);
+    }
+
+    /**
+     * Photos, previews and pending counts are read in batches that match the single reads.
+     */
+    public function test_batch_reads_match_single_reads(): void {
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 1]);
+        $context = \context_module::instance($cm->id);
+        $ids = [];
+        foreach (range(1, 3) as $unused) {
+            $author = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+            $ids[] = (int) $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $author->id])->id;
+        }
+        submission_manager::approve($this->reload((object) ['id' => $ids[0]]), $cm);
+
+        $files = submission_manager::get_files($context, $ids);
+        $grid = submission_manager::get_thumbnails($context, $ids, 'grid');
+        $this->assertCount(3, $files);
+        foreach ($ids as $id) {
+            $submission = $this->reload((object) ['id' => $id]);
+            $this->assertSame(submission_manager::get_file($submission, $context)->get_id(), $files[$id]->get_id());
+            $this->assertSame(
+                submission_manager::get_thumbnail($submission, $context, 'grid')?->get_id(),
+                ($grid[$id] ?? null)?->get_id()
+            );
+        }
+        $this->assertSame([], submission_manager::get_files($context, []));
+
+        $this->assertSame(2, submission_manager::count_pending_for_moderator($cm, (int) get_admin()->id));
+        $published = submission_manager::get_visible($gallery, $cm, (int) get_admin()->id, 0, submission_manager::STATUS_PUBLISHED);
+        $this->assertSame([$ids[0]], array_keys($published));
+    }
+
+    /**
+     * A deleted photo cannot be approved from an old page.
+     */
+    public function test_approving_deleted_photo_is_refused(): void {
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 1]);
+        $context = \context_module::instance($cm->id);
+        $author = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $author->id]);
+        $seen = submission_manager::get_revision($submission, $context);
+        submission_manager::delete($submission, $cm);
+
+        $this->expectException(\moodle_exception::class);
+        submission_manager::approve($submission, $cm, $seen);
+    }
+
+    /**
      * The returned event names the author.
      */
     public function test_return_event(): void {
@@ -252,6 +335,84 @@ final class workflow_test extends \advanced_testcase {
         $this->assertFalse(submission_manager::can_moderate($submissions['b'], $cm->context, (int) $assistant->id));
         $this->assertFalse(submission_manager::can_delete($gallery, $submissions['b'], $cm->context, (int) $assistant->id));
         $this->assertTrue(submission_manager::can_moderate($submissions['b'], $cm->context, (int) $teacher->id));
+    }
+
+    /**
+     * In separate groups a photo without a group stays with its author and full-access users.
+     */
+    public function test_photo_without_group_does_not_cross_groups(): void {
+        global $DB;
+
+        [$gallery, $cm] = $this->create_gallery(['requireapproval' => 0], SEPARATEGROUPS);
+        $groupa = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $author = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->getDataGenerator()->create_group_member(['groupid' => $groupa->id, 'userid' => $author->id]);
+        $peer = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->getDataGenerator()->create_group_member(['groupid' => $groupa->id, 'userid' => $peer->id]);
+        $assistant = $this->getDataGenerator()->create_and_enrol($this->course, 'teacher');
+        $this->getDataGenerator()->create_group_member(['groupid' => $groupa->id, 'userid' => $assistant->id]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        $submission = $this->generator->create_submission([
+            'photogalleryid' => $gallery->id,
+            'userid' => $author->id,
+            'groupid' => $groupa->id,
+        ]);
+        // An older photo, or one whose group was not restored.
+        $DB->set_field('photogallery_submission', 'groupid', 0, ['id' => $submission->id]);
+        $submission = $this->reload($submission);
+
+        foreach ([$peer, $assistant] as $user) {
+            $this->assertFalse(submission_manager::can_view($submission, $cm, (int) $user->id));
+            $this->assertArrayNotHasKey($submission->id, submission_manager::get_visible($gallery, $cm, (int) $user->id));
+            $this->assertSame([], array_filter(
+                array_keys(\mod_photogallery\local\zip_exporter::get_entries($gallery, $cm, (int) $user->id)),
+                static fn(string $name): bool => str_contains($name, '/')
+                    && !str_starts_with($name, get_string('zipfolderteacher', 'mod_photogallery'))
+            ));
+        }
+        $this->assertFalse(submission_manager::can_moderate($submission, $cm->context, (int) $assistant->id));
+        $this->assertTrue(submission_manager::can_view($submission, $cm, (int) $author->id));
+        $this->assertArrayHasKey($submission->id, submission_manager::get_visible($gallery, $cm, (int) $author->id));
+        $this->assertTrue(submission_manager::can_moderate($submission, $cm->context, (int) $teacher->id));
+
+        // Only moderators who can access all groups hear about it.
+        $sink = $this->redirectMessages();
+        $this->setUser($author);
+        notifier::submission_pending($submission, $cm);
+        $recipients = array_map(
+            static fn($message): int => (int) $message->useridto,
+            $sink->get_messages_by_component_and_type('mod_photogallery', 'submissionpending')
+        );
+        $this->assertContains((int) $teacher->id, $recipients);
+        $this->assertNotContains((int) $assistant->id, $recipients);
+    }
+
+    /**
+     * In separate groups a student without a group cannot add a photo, so it never goes to everyone.
+     */
+    public function test_student_without_group_cannot_submit_in_separate_groups(): void {
+        [$gallery, $cm] = $this->create_gallery([], SEPARATEGROUPS);
+        $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+
+        $this->assertTrue(submission_manager::needs_group_to_submit($cm, (int) $student->id));
+        $this->assertFalse(submission_manager::can_submit($gallery, $cm->context, (int) $student->id));
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('invalidsubmissiongroup', 'mod_photogallery'));
+        $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
+    }
+
+    /**
+     * Visible groups still accept a student without a group.
+     */
+    public function test_student_without_group_can_submit_in_visible_groups(): void {
+        [$gallery, $cm] = $this->create_gallery([], VISIBLEGROUPS);
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+
+        $this->assertFalse(submission_manager::needs_group_to_submit($cm, (int) $student->id));
+        $this->assertTrue(submission_manager::can_submit($gallery, $cm->context, (int) $student->id));
+        $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
     }
 
     /**

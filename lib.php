@@ -324,6 +324,30 @@ function photogallery_prepare_image_drafts(
 }
 
 /**
+ * Removes the uploader from the teacher photographs and the cover.
+ *
+ * These areas are course content, not personal data: the File API copies
+ * the uploader's ID from the draft area, so it is cleared after each save.
+ *
+ * @param \context $context Activity context.
+ * @return void
+ */
+function photogallery_clear_teacher_file_owners(\context $context): void {
+    global $DB;
+
+    [$insql, $params] = $DB->get_in_or_equal(['images', 'cover'], SQL_PARAMS_NAMED, 'area');
+    $DB->execute(
+        "UPDATE {files}
+            SET userid = NULL
+          WHERE contextid = :contextid
+            AND component = :component
+            AND filearea {$insql}
+            AND userid IS NOT NULL",
+        $params + ['contextid' => $context->id, 'component' => 'mod_photogallery']
+    );
+}
+
+/**
  * Creates a new Photo gallery activity instance.
  *
  * @param stdClass $photogallery Submitted activity data.
@@ -449,6 +473,8 @@ function photogallery_add_instance_locked(
                 $coverdraftitemid,
             ]);
         }
+
+        photogallery_clear_teacher_file_owners($context);
 
         \mod_photogallery\local\metadata_manager::adopt_sanitized_content(
             (int) $photogallery->id,
@@ -613,6 +639,8 @@ function photogallery_update_instance_locked(
                 $coverdraftitemid,
             ]);
         }
+
+        photogallery_clear_teacher_file_owners($context);
 
         \mod_photogallery\local\metadata_manager::adopt_sanitized_content(
             (int) $photogallery->id,
@@ -1089,6 +1117,14 @@ function photogallery_pluginfile(
     // Access depends on the course and activity, so shared caches must not keep a copy.
     $options['cacheability'] = 'private';
 
+    // A student photo can be returned, deleted or moved to another group at any time,
+    // and its preview keeps the same address, so the browser checks it again on every view.
+    $studentareas = [
+        \mod_photogallery\local\submission_manager::FILEAREA,
+        \mod_photogallery\local\submission_manager::THUMBS_FILEAREA,
+    ];
+    $lifetime = in_array($filearea, $studentareas, true) ? 0 : DAYSECS;
+
     // Restricts the capabilities of files displayed in the browser.
     header('X-Content-Type-Options: nosniff');
     if (!$forcedownload) {
@@ -1104,7 +1140,7 @@ function photogallery_pluginfile(
 
     send_stored_file(
         $file,
-        DAYSECS,
+        $lifetime,
         0,
         $forcedownload,
         $options
@@ -1426,11 +1462,13 @@ function photogallery_cm_info_view(\cm_info $cm): void {
     ));
 
     // Published student photos fill the tiles left after the teacher photos.
-    $submissions = array_filter(
-        \mod_photogallery\local\submission_manager::get_visible($photogallery, $cm, (int) $USER->id),
-        static fn(stdClass $submission): bool =>
-            (int) $submission->status === \mod_photogallery\local\submission_manager::STATUS_PUBLISHED
-    );
+    $submissions = array_values(\mod_photogallery\local\submission_manager::get_visible(
+        $photogallery,
+        $cm,
+        (int) $USER->id,
+        0,
+        \mod_photogallery\local\submission_manager::STATUS_PUBLISHED
+    ));
 
     $total = count($teacherfiles) + count($submissions);
     $shown = \mod_photogallery\output\preview::tile_count($previewcount, $total);
@@ -1452,13 +1490,23 @@ function photogallery_cm_info_view(\cm_info $cm): void {
             null,
             $teachershown + 1
         ),
+        // Only the tiles on show use the mosaic previews; the rest feed the
+        // photo viewer and use the small previews they already have.
         \mod_photogallery\output\item_builder::student_items(
-            $submissions,
+            array_slice($submissions, 0, $shown - $teachershown),
             $photogallery,
             $modulecontext,
             $renderer,
             (int) $USER->id,
             'mosaic'
+        ),
+        \mod_photogallery\output\item_builder::student_items(
+            array_slice($submissions, $shown - $teachershown),
+            $photogallery,
+            $modulecontext,
+            $renderer,
+            (int) $USER->id,
+            'grid'
         )
     );
 
