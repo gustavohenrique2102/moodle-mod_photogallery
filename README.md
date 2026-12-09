@@ -55,7 +55,7 @@ graded.
   they receive them in their notification preferences.
 - With **Completion conditions > Add photos**, the activity is complete once
   the student has 1, 2, or 3 published photos. Photos waiting for approval or
-  sent back do not count.
+  sent back do not count, nor do restored photos until they have been checked.
 - In separate groups mode, students only see photos from their own groups,
   and moderators without **Access all groups** only see and moderate photos
   from their own groups. Teacher photos are always visible to everyone who
@@ -86,8 +86,11 @@ activity wait to be prepared at a time. Each user keeps one prepared file per
 activity: preparing another, for any group, replaces it.
 
 A prepared file is checked again each time it is downloaded: if a photo in it
-was sent back, deleted, or changed, or the user lost access to its group, the
-file is removed and must be prepared again. Sending back, deleting, or changing
+was sent back, deleted, or changed, its author name, caption, or alternative
+text changed, or the user lost access to its group or to full names, the file
+is removed and must be prepared again. Each prepared file is kept in a folder
+of its own with a manifest that names that exact file, so a download that
+starts while a newer file replaces it is checked against its own contents. Sending back, deleting, or changing
 a student photo also removes every prepared download of the activity at once.
 
 ## Requirements

@@ -58,7 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && optional_param('prepare', 0, PARAM_
             'size' => display_size(zip_exporter::MAX_BYTES),
         ]), null, notification::NOTIFY_WARNING);
     }
-    zip_exporter::queue($cminfo, (int) $USER->id, $groupfilter);
+    $busy = zip_exporter::queue_if_allowed($cminfo, (int) $USER->id, $groupfilter);
+    if ($busy !== null) {
+        redirect($pageurl, get_string($busy, 'mod_photogallery'), null, notification::NOTIFY_WARNING);
+    }
     // The page itself says the download is being prepared.
     redirect($pageurl);
 }

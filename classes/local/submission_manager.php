@@ -1234,6 +1234,8 @@ final class submission_manager {
             'photogalleryid' => $galleryid,
             'userid' => $userid,
             'status' => self::STATUS_PUBLISHED,
+            // A restored photo counts once it has been checked and can be shown.
+            'mediaready' => 1,
         ]);
     }
 
@@ -1244,7 +1246,7 @@ final class submission_manager {
      * @param int $userid Student ID.
      * @return void
      */
-    private static function update_completion(\cm_info $cm, int $userid): void {
+    public static function update_completion(\cm_info $cm, int $userid): void {
         if (empty($cm->customdata['customcompletionrules']['completionsubmissions'])) {
             return;
         }

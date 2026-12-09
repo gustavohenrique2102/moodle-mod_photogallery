@@ -108,6 +108,10 @@ final class submission_manager_test extends \advanced_testcase {
         $this->assertSame([(int) $ready->id], array_keys(submission_manager::get_visible($gallery, $cm, $teacherid)));
         $this->assertSame(1, submission_manager::count_visible($gallery, $cm, $teacherid));
         $this->assertSame(1, submission_manager::measure_visible($gallery, $cm, $teacherid)[0]);
+        // Nor does it count towards completion yet.
+        $this->assertSame(0, submission_manager::count_published_for_user((int) $gallery->id, (int) $other->id));
+        $DB->set_field('photogallery_submission', 'mediaready', 1, ['id' => $waiting->id]);
+        $this->assertSame(1, submission_manager::count_published_for_user((int) $gallery->id, (int) $other->id));
     }
 
     /**

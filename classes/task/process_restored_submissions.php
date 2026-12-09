@@ -92,6 +92,7 @@ class process_restored_submissions extends adhoc_task {
             return;
         }
         $context = \core\context\module::instance($cm->id);
+        $cminfo = get_fast_modinfo($cm->course)->get_cm($cm->id);
         $retry = (int) ($data->retry ?? 0);
         $afterid = (int) ($data->afterid ?? 0);
 
@@ -129,7 +130,7 @@ class process_restored_submissions extends adhoc_task {
                 $file = submission_manager::get_file($submission, $context);
                 $checked = $file instanceof stored_file && image_validator::is_sanitised($file);
                 if ($checked && submission_manager::get_thumbnail($submission, $context, 'grid')) {
-                    self::mark_ready($submission);
+                    self::mark_ready($submission, $cminfo);
                     continue;
                 }
                 try {
@@ -141,7 +142,7 @@ class process_restored_submissions extends adhoc_task {
                         image_validator::sanitize_stored_file($file);
                     }
                     submission_manager::generate_thumbnails(get_file_storage()->get_file_by_id($file->get_id()));
-                    self::mark_ready($submission);
+                    self::mark_ready($submission, $cminfo);
                 } catch (\Throwable $exception) {
                     if (!failure::is_permanent($exception)) {
                         // Kept hidden and tried again later; the other photos go on.
@@ -154,6 +155,7 @@ class process_restored_submissions extends adhoc_task {
                     mtrace('Photo gallery restored photo ' . $submission->id . ' removed: ' . $exception->getMessage());
                     submission_manager::delete_files($context, (int) $submission->id);
                     $DB->delete_records('photogallery_submission', ['id' => $submission->id]);
+                    submission_manager::update_completion($cminfo, (int) $submission->userid);
                 }
             } finally {
                 $lock->release();
@@ -175,16 +177,18 @@ class process_restored_submissions extends adhoc_task {
     }
 
     /**
-     * Lets a checked photo appear in lists and counts.
+     * Lets a checked photo appear in lists and counts, and in the author's completion.
      *
      * @param \stdClass $submission Submission record.
+     * @param \cm_info $cm Course module.
      * @return void
      */
-    private static function mark_ready(\stdClass $submission): void {
+    private static function mark_ready(\stdClass $submission, \cm_info $cm): void {
         global $DB;
 
         if (empty($submission->mediaready)) {
             $DB->set_field('photogallery_submission', 'mediaready', 1, ['id' => $submission->id]);
+            submission_manager::update_completion($cm, (int) $submission->userid);
         }
     }
 }

@@ -317,15 +317,17 @@ final class zip_exporter_test extends \advanced_testcase {
         }
         foreach (array_slice($teachers, 0, zip_exporter::MAX_QUEUED) as $teacher) {
             $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teacher->id, 0));
-            zip_exporter::queue($cm, (int) $teacher->id, 0);
+            $this->assertNull(zip_exporter::queue_if_allowed($cm, (int) $teacher->id, 0));
         }
         $last = end($teachers);
-        $this->assertSame('downloadbusy', zip_exporter::precheck($gallery, $cm, (int) $last->id, 0));
+        $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $last->id, 0));
+        $this->assertSame('downloadbusy', zip_exporter::queue_if_allowed($cm, (int) $last->id, 0));
+        $this->assertFalse(zip_exporter::is_queued($cm, (int) $last->id, 0));
         // Asking again for a download already waiting is not refused.
-        $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teachers[0]->id, 0));
+        $this->assertNull(zip_exporter::queue_if_allowed($cm, (int) $teachers[0]->id, 0));
         // Another activity has its own limit.
-        [$other, $othercm] = $this->create_gallery(['b.png']);
-        $this->assertNull(zip_exporter::precheck($other, $othercm, (int) $last->id, 0));
+        [, $othercm] = $this->create_gallery(['b.png']);
+        $this->assertNull(zip_exporter::queue_if_allowed($othercm, (int) $last->id, 0));
     }
 
     /**
@@ -348,6 +350,8 @@ final class zip_exporter_test extends \advanced_testcase {
         }
         $DB->set_field_select('task_adhoc', 'attemptsavailable', 0, 'id > 0');
         $this->assertNull(zip_exporter::precheck($gallery, $cm, (int) $teacher->id, 0));
+        $this->assertNull(zip_exporter::queue_if_allowed($cm, (int) $teacher->id, 0));
+        $this->assertTrue(zip_exporter::is_queued($cm, (int) $teacher->id, 0));
     }
 
     /**
@@ -411,6 +415,84 @@ final class zip_exporter_test extends \advanced_testcase {
         $this->assertSame(1, zip_exporter::delete_abandoned_imports());
         $this->assertNotFalse($fs->get_file_by_id($files['waiting']->get_id()));
         $this->assertFalse($fs->get_file_by_id($files['abandoned']->get_id()));
+    }
+
+    /**
+     * A manifest only vouches for the archive it was written with: an archive
+     * replaced by a newer build, or a manifest naming another archive, fails.
+     */
+    public function test_manifest_is_bound_to_its_archive(): void {
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        $first = zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        $second = zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        $this->assertNotSame($first->get_filepath(), $second->get_filepath());
+        // A request that loaded the first archive before it was replaced.
+        $this->assertFalse(zip_exporter::is_current($first, $cm, (int) $teacher->id));
+        $this->assertTrue(zip_exporter::is_current($second, $cm, (int) $teacher->id));
+        $this->assertEquals($second->get_id(), zip_exporter::get_prepared($cm->context, (int) $teacher->id, 0)->get_id());
+
+        // A manifest that names other content.
+        $fs = get_file_storage();
+        $manifest = $fs->get_file(
+            $cm->context->id,
+            'mod_photogallery',
+            zip_exporter::FILEAREA,
+            $teacher->id,
+            $second->get_filepath(),
+            zip_exporter::MANIFEST
+        );
+        $data = json_decode($manifest->get_content(), true);
+        $data['archivehash'] = sha1('another archive');
+        $record = [
+            'contextid' => $cm->context->id,
+            'component' => 'mod_photogallery',
+            'filearea' => zip_exporter::FILEAREA,
+            'itemid' => $teacher->id,
+            'filepath' => $second->get_filepath(),
+            'filename' => zip_exporter::MANIFEST,
+        ];
+        $manifest->delete();
+        $fs->create_file_from_string($record, json_encode($data));
+        $this->assertFalse(zip_exporter::is_current($second, $cm, (int) $teacher->id));
+
+        // Removing a stale build leaves a newer one alone.
+        $third = zip_exporter::prepare($gallery, $cm, (int) $teacher->id, 0);
+        zip_exporter::delete_prepared($second);
+        $this->assertTrue(zip_exporter::is_current($third, $cm, (int) $teacher->id));
+    }
+
+    /**
+     * The words written in the archive are checked too: author names, captions
+     * and alternative texts, and the right to see full names.
+     */
+    public function test_exported_words_are_checked(): void {
+        global $DB;
+        [$gallery, $cm] = $this->create_gallery(['a.png']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $submission = $this->generator->create_submission(['photogalleryid' => $gallery->id, 'userid' => $student->id]);
+        $userid = (int) $teacher->id;
+
+        $file = zip_exporter::prepare($gallery, $cm, $userid, 0);
+        $DB->set_field('photogallery_submission', 'caption', 'Changed', ['id' => $submission->id]);
+        $this->assertFalse(zip_exporter::is_current($file, $cm, $userid));
+
+        $file = zip_exporter::prepare($gallery, $cm, $userid, 0);
+        $DB->set_field('photogallery_image', 'alttext', 'New description', ['photogalleryid' => $gallery->id]);
+        $this->assertFalse(zip_exporter::is_current($file, $cm, $userid));
+
+        $file = zip_exporter::prepare($gallery, $cm, $userid, 0);
+        $DB->set_field('user', 'lastname', 'Renamed', ['id' => $student->id]);
+        $this->assertFalse(zip_exporter::is_current($file, $cm, $userid));
+
+        $file = zip_exporter::prepare($gallery, $cm, $userid, 0);
+        $this->assertTrue(zip_exporter::is_current($file, $cm, $userid));
+        $role = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/site:viewfullnames', CAP_PROHIBIT, $role, $cm->context->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->assertFalse(zip_exporter::is_current($file, $cm, $userid));
     }
 
     /**
